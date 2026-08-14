@@ -32,8 +32,8 @@ class ChartService:
         y_column: str | None = None,
     ) -> dict[str, Any]:
         chart_type = chart_type.lower()
-        if chart_type not in {"line", "bar", "histogram"}:
-            raise FileReadError("Поддерживаются только графики line, bar и histogram.")
+        if chart_type not in {"line", "bar", "histogram", "pie", "scatter"}:
+            raise FileReadError("Поддерживаются только графики line, bar, histogram, pie и scatter.")
 
         self.file_service.ensure_storage()
         if stored_file.kind == "table":
@@ -71,8 +71,8 @@ class ChartService:
         output_path = self.settings.output_dir / file_name
 
         figure, axis = plt.subplots(figsize=(10, 5.8), dpi=150)
-        figure.patch.set_facecolor("#f8f3ea")
-        axis.set_facecolor("#fffaf3")
+        figure.patch.set_facecolor("#f5ede2")
+        axis.set_facecolor("#fbf6ef")
 
         if chart_type == "histogram":
             if not numeric_columns:
@@ -82,7 +82,7 @@ class ChartService:
             if series.empty:
                 raise FileReadError("Недостаточно числовых значений для histogram.")
             bins = min(20, max(8, int(np.sqrt(len(series)))))
-            axis.hist(series, bins=bins, color="#d06b4e", edgecolor="#8d3f28")
+            axis.hist(series, bins=bins, color="#b8935a", edgecolor="#5c3a28")
             axis.set_title(f"Histogram: {selected_x}")
             axis.set_xlabel(selected_x)
             axis.set_ylabel("Frequency")
@@ -98,7 +98,7 @@ class ChartService:
             axis.plot(
                 plot_frame[selected_x].astype(str),
                 plot_frame[selected_y],
-                color="#114b5f",
+                color="#5c3a28",
                 linewidth=2.5,
                 marker="o",
             )
@@ -107,6 +107,56 @@ class ChartService:
             axis.set_ylabel(selected_y)
             axis.tick_params(axis="x", rotation=35)
             description = f"Линейная динамика «{selected_y}» по оси «{selected_x}»."
+        elif chart_type == "pie":
+            if not numeric_columns:
+                raise FileReadError("Для pie нужен хотя бы один числовой столбец.")
+            group_x = x_column or (dimension_columns or list(dataframe.columns))[0]
+            group_y = y_column or numeric_columns[0]
+            grouped = (
+                dataframe[[group_x, group_y]]
+                .copy()
+                .dropna(subset=[group_x, group_y])
+                .groupby(group_x, dropna=True)[group_y]
+                .sum()
+                .sort_values(ascending=False)
+                .head(8)
+            )
+            if grouped.empty:
+                raise FileReadError("Недостаточно данных для pie графика.")
+            colors = ["#b8935a", "#5c3a28", "#8c7361", "#4b7a52", "#a8703e", "#e8d9c4", "#96754a", "#efe1cb"]
+            axis.pie(
+                grouped.values,
+                labels=grouped.index.astype(str),
+                autopct="%1.1f%%",
+                colors=colors[: len(grouped)],
+                startangle=90,
+            )
+            axis.set_title(f"Доли «{group_y}» по «{group_x}»")
+            axis.axis("equal")
+            description = f"Доли «{group_y}» по категориям «{group_x}» (топ-8)."
+        elif chart_type == "scatter":
+            if len(numeric_columns) < 2:
+                raise FileReadError("Для scatter нужны минимум два числовых столбца.")
+            scatter_x = x_column if x_column in numeric_columns else numeric_columns[0]
+            scatter_y = (
+                y_column
+                if y_column in numeric_columns and y_column != scatter_x
+                else next((col for col in numeric_columns if col != scatter_x), numeric_columns[0])
+            )
+            plot_frame = dataframe[[scatter_x, scatter_y]].dropna()
+            if plot_frame.empty:
+                raise FileReadError("Недостаточно данных для scatter графика.")
+            axis.scatter(
+                plot_frame[scatter_x],
+                plot_frame[scatter_y],
+                color="#b8935a",
+                edgecolor="#5c3a28",
+                alpha=0.75,
+            )
+            axis.set_title(f"{scatter_y} vs {scatter_x}")
+            axis.set_xlabel(scatter_x)
+            axis.set_ylabel(scatter_y)
+            description = f"Связь между «{scatter_x}» и «{scatter_y}»."
         else:
             if numeric_columns:
                 group_x = x_column or (dimension_columns or list(dataframe.columns))[0]
@@ -122,13 +172,13 @@ class ChartService:
                 )
                 if grouped.empty:
                     raise FileReadError("Недостаточно данных для bar графика.")
-                axis.bar(grouped.index.astype(str), grouped.values, color="#6c8b6b")
+                axis.bar(grouped.index.astype(str), grouped.values, color="#b8935a")
                 axis.set_ylabel(f"Mean {group_y}")
                 axis.set_title(f"Bar chart: {group_x}")
                 description = f"Средние значения «{group_y}» по категориям «{group_x}»."
             else:
                 counts = dataframe[selected_x].astype(str).value_counts().head(12)
-                axis.bar(counts.index, counts.values, color="#6c8b6b")
+                axis.bar(counts.index, counts.values, color="#b8935a")
                 axis.set_ylabel("Count")
                 axis.set_title(f"Bar chart: {selected_x}")
                 description = f"Частоты по колонке «{selected_x}»."
@@ -154,11 +204,11 @@ class ChartService:
         output_path = self.settings.output_dir / file_name
 
         figure, axis = plt.subplots(figsize=(10, 5.8), dpi=150)
-        figure.patch.set_facecolor("#f8f3ea")
-        axis.set_facecolor("#fffaf3")
+        figure.patch.set_facecolor("#f5ede2")
+        axis.set_facecolor("#fbf6ef")
 
         if chart_type == "histogram":
-            axis.hist(grayscale.ravel(), bins=32, color="#d06b4e", edgecolor="#8d3f28")
+            axis.hist(grayscale.ravel(), bins=32, color="#b8935a", edgecolor="#5c3a28")
             axis.set_title("Pixel intensity histogram")
             axis.set_xlabel("Intensity")
             axis.set_ylabel("Pixels")
@@ -167,18 +217,18 @@ class ChartService:
             if array.ndim == 2:
                 labels = ["L"]
                 values = [grayscale.mean()]
-                colors = ["#114b5f"]
+                colors = ["#5c3a28"]
             else:
                 labels = list(image.getbands())
                 values = [array[:, :, index].mean() for index in range(array.shape[2])]
-                colors = ["#114b5f", "#6c8b6b", "#d06b4e", "#8d3f28"][: len(labels)]
+                colors = ["#5c3a28", "#b8935a", "#4b7a52", "#a8703e"][: len(labels)]
             axis.bar(labels, values, color=colors)
             axis.set_title("Mean channel values")
             axis.set_ylabel("Average value")
             description = "Средние значения по каналам изображения."
         else:
             profile = grayscale.mean(axis=0)
-            axis.plot(np.arange(len(profile)), profile, color="#114b5f", linewidth=2.0)
+            axis.plot(np.arange(len(profile)), profile, color="#5c3a28", linewidth=2.0)
             axis.set_title("Horizontal brightness profile")
             axis.set_xlabel("X coordinate")
             axis.set_ylabel("Average brightness")

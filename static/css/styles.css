@@ -1,19 +1,19 @@
 :root {
-    --bg: #f4efe7;
-    --bg-deep: #dfd3c0;
-    --panel: rgba(255, 251, 245, 0.86);
-    --panel-strong: #fffdf9;
-    --ink: #1f2833;
-    --muted: #67717d;
-    --line: rgba(31, 40, 51, 0.1);
-    --accent: #1c5c78;
-    --accent-strong: #123b4d;
-    --accent-soft: #d9edf6;
-    --user: #1c5c78;
-    --assistant: #f7efe3;
-    --success: #3d7f55;
-    --warm: #bc6f3c;
-    --shadow: 0 24px 70px rgba(56, 34, 18, 0.14);
+    --bg: #f5ede2;
+    --bg-deep: #e8d9c4;
+    --panel: rgba(255, 250, 242, 0.9);
+    --panel-strong: #fbf6ef;
+    --ink: #2e1d12;
+    --muted: #8c7361;
+    --line: rgba(46, 29, 18, 0.12);
+    --accent: #b8935a;
+    --accent-strong: #96754a;
+    --accent-soft: #efe1cb;
+    --user: #5c3a28;
+    --assistant: #fbf6ef;
+    --success: #4b7a52;
+    --warm: #a8703e;
+    --shadow: 0 24px 70px rgba(46, 29, 18, 0.14);
 }
 
 * {
@@ -27,8 +27,8 @@ body {
     color: var(--ink);
     font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
     background:
-        radial-gradient(circle at top left, rgba(188, 111, 60, 0.18), transparent 28%),
-        radial-gradient(circle at right, rgba(28, 92, 120, 0.14), transparent 30%),
+        radial-gradient(circle at top left, rgba(184, 147, 90, 0.18), transparent 28%),
+        radial-gradient(circle at right, rgba(92, 58, 40, 0.14), transparent 30%),
         linear-gradient(145deg, var(--bg), var(--bg-deep));
 }
 

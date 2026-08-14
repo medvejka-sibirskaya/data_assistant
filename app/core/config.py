@@ -41,7 +41,7 @@ class Settings:
     openai_api_key: str | None
     openai_model: str
     openai_max_history_messages: int
-
+    openai_base_url: str | None
 
 @lru_cache
 def get_settings() -> Settings:
@@ -60,6 +60,7 @@ def get_settings() -> Settings:
         static_dir=BASE_DIR / "static",
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         openai_api_key=os.getenv("OPENAI_API_KEY"),
+        openai_base_url=os.getenv("OPENAI_BASE_URL"),
         openai_model=os.getenv("OPENAI_MODEL", "gpt-5-mini"),
         openai_max_history_messages=int(os.getenv("OPENAI_MAX_HISTORY_MESSAGES", "8")),
     )
