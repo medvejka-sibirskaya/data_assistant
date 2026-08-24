@@ -1,3 +1,32 @@
-/.env
-/storage 
-/venv
+# Python — байткод и кэш
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Виртуальные окружения
+venv/
+.venv/
+env/
+
+# Секреты и окружение
+.env
+.env.local
+.env.*.local
+
+# Рабочие данные приложения (загрузки, отчёты, чаты, логи) — не публикуем
+storage/
+
+# IDE / редакторы
+.vscode/
+.idea/
+
+# ОС
+.DS_Store
+Thumbs.db
+
+# Локальные вспомогательные скрипты разработки
+watch_log.ps1

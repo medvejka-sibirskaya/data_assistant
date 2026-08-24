@@ -63,6 +63,17 @@
                         </div>
                     {% endfor %}
                 </div>
+            {% elif preview.kind == "document" %}
+                <div class="stats-strip">
+                    <span>{{ preview.paragraph_count }} параграфов</span>
+                    <span>{{ preview.table_count }} таблиц</span>
+                    <span>{{ preview.word_count }} слов</span>
+                </div>
+                <div class="doc-preview">
+                    {% for paragraph in preview.paragraphs %}
+                        <p class="doc-paragraph">{{ paragraph }}</p>
+                    {% endfor %}
+                </div>
             {% else %}
                 <div class="image-preview">
                     <img src="{{ preview.storage_url }}" alt="{{ preview.file.original_name }}">

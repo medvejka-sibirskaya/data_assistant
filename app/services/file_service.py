@@ -17,6 +17,11 @@ from PIL import Image, UnidentifiedImageError
 
 from app.core.config import Settings, get_settings
 
+try:  # python-docx может быть не установлен — тогда читаем только таблицы/изображения.
+    from docx import Document
+except ImportError:  # pragma: no cover
+    Document = None  # type: ignore[assignment]
+
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +51,7 @@ SUPPORTED_EXTENSIONS = {
     ".xlsx": "table",
     ".xls": "table",
     ".json": "table",
+    ".docx": "document",
     ".png": "image",
     ".jpg": "image",
     ".jpeg": "image",
@@ -96,8 +102,13 @@ class FileService:
         extension = Path(original_name).suffix.lower()
         kind = SUPPORTED_EXTENSIONS.get(extension)
         if not kind:
+            if extension == ".doc":
+                raise UnsupportedFileError(
+                    "Формат .doc не поддерживается. Откройте файл в Word или LibreOffice "
+                    "и сохраните как .docx (Файл → Сохранить как → .docx), затем загрузите снова."
+                )
             raise UnsupportedFileError(
-                "Поддерживаются CSV, Excel, JSON и изображения PNG/JPG/JPEG/BMP/GIF/WEBP."
+                "Поддерживаются CSV, Excel, JSON, документы DOCX и изображения PNG/JPG/JPEG/BMP/GIF/WEBP."
             )
 
         file_id = uuid4().hex
@@ -176,6 +187,28 @@ class FileService:
             raise FileReadError("Не удалось прочитать изображение.") from exc
         return image
 
+    def read_document(self, stored_file: StoredFile) -> dict[str, Any]:
+        """Извлечь текст и таблицы из DOCX."""
+        if Document is None:
+            raise FileReadError("Библиотека python-docx не установлена. Выполните `pip install python-docx`.")
+
+        try:
+            document = Document(str(stored_file.path))
+        except Exception as exc:
+            logger.exception("Failed to read document %s", stored_file.path)
+            raise FileReadError("Не удалось прочитать документ. Проверьте, что файл не повреждён.") from exc
+
+        paragraphs = [p.text.strip() for p in document.paragraphs if p.text.strip()]
+        tables: list[list[list[str]]] = []
+        for table in document.tables:
+            rows = [[cell.text.strip() for cell in row.cells] for row in table.rows]
+            if any(any(cell for cell in row) for row in rows):
+                tables.append(rows)
+
+        if not paragraphs and not tables:
+            raise EmptyFileError("Документ не содержит текста или таблиц для анализа.")
+        return {"paragraphs": paragraphs, "tables": tables}
+
     def build_preview_context(self, stored_file: StoredFile, rows: int = 15) -> dict[str, Any]:
         base_context: dict[str, Any] = {
             "file": stored_file,
@@ -206,6 +239,24 @@ class FileService:
                 "dimension_columns": dimension_columns or all_columns,
                 "recommended_x": (dimension_columns or all_columns or [""])[0],
                 "recommended_y": (numeric_columns or all_columns or [""])[0],
+            }
+
+        if stored_file.kind == "document":
+            doc = self.read_document(stored_file)
+            paragraphs = doc["paragraphs"]
+            tables = doc["tables"]
+            full_text = "\n".join(paragraphs)
+            word_count = len(re.findall(r"[A-Za-zА-Яа-яЁё0-9]+", full_text))
+            return {
+                **base_context,
+                "kind": "document",
+                "paragraphs": paragraphs[:20],
+                "paragraph_count": len(paragraphs),
+                "table_count": len(tables),
+                "word_count": word_count,
+                "char_count": len(full_text),
+                "tables": tables[:3],
+                "text_excerpt": full_text[:6000],
             }
 
         image = self.open_image(stored_file)

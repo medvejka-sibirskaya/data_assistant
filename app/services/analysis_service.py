@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import re
+from collections import Counter
 from typing import Any
 
 import numpy as np
@@ -12,6 +14,16 @@ from app.services.file_service import FileService, StoredFile
 logger = logging.getLogger(__name__)
 
 
+# Минимальный набор стоп-слов для частотного анализа текста (RU + EN).
+STOP_WORDS = {
+    "и", "в", "во", "не", "что", "он", "на", "я", "с", "со", "как", "а", "то", "все", "она",
+    "так", "его", "но", "да", "ты", "к", "у", "же", "вы", "за", "бы", "по", "только", "ее",
+    "мне", "было", "вот", "от", "меня", "о", "из", "ему", "теперь", "когда", "даже", "ну",
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have",
+    "has", "not", "but", "you", "all", "can", "her", "him", "his", "she", "they", "our",
+}
+
+
 class AnalysisService:
     def __init__(self, file_service: FileService) -> None:
         self.file_service = file_service
@@ -19,7 +31,50 @@ class AnalysisService:
     def analyze(self, stored_file: StoredFile) -> dict[str, Any]:
         if stored_file.kind == "table":
             return self._analyze_table(stored_file)
+        if stored_file.kind == "document":
+            return self._analyze_document(stored_file)
         return self._analyze_image(stored_file)
+
+    def _analyze_document(self, stored_file: StoredFile) -> dict[str, Any]:
+        doc = self.file_service.read_document(stored_file)
+        paragraphs = doc["paragraphs"]
+        tables = doc["tables"]
+        full_text = "\n".join(paragraphs)
+        words = re.findall(r"[A-Za-zА-Яа-яЁё0-9]+", full_text)
+        freq = Counter(
+            word.lower()
+            for word in words
+            if word.lower() not in STOP_WORDS and len(word) > 3
+        )
+        top_terms = freq.most_common(12)
+
+        insights = [
+            f"Параграфов: {len(paragraphs)}, слов: {len(words)}, символов: {len(full_text)}.",
+            f"Таблиц в документе: {len(tables)}.",
+        ]
+        if top_terms:
+            terms = ", ".join(f"{word} ({count})" for word, count in top_terms[:6])
+            insights.append(f"Частые термины: {terms}.")
+        if tables:
+            first = tables[0]
+            cols = len(first[0]) if first else 0
+            insights.append(f"Первая таблица: {len(first)} строк × {cols} колонок.")
+
+        logger.info("Completed document analysis for %s", stored_file.file_id)
+        return {
+            "kind": "document",
+            "summary": {
+                "rows": int(len(paragraphs)),
+                "columns": int(len(tables)),
+                "numeric_columns": 0,
+                "missing_cells": 0,
+                "words": int(len(words)),
+            },
+            "column_profile": [],
+            "stats": [{"term": word, "count": str(count)} for word, count in top_terms],
+            "missing_summary": [],
+            "insights": insights,
+        }
 
     def _analyze_table(self, stored_file: StoredFile) -> dict[str, Any]:
         dataframe = self.file_service.read_dataframe(stored_file)

@@ -63,7 +63,8 @@ class ChatService:
         created_at = _utc_now()
         greeting = (
             "Я подключён к OpenAI и работаю как AI-ассистент по данным. "
-            "Можно отправить обычный текст, загрузить таблицу или изображение, попросить анализ, график, отчёт или сохранить выводы в файл."
+            "Можно отправить обычный текст, загрузить таблицу, документ DOCX или изображение, "
+            "попросить анализ, график, отчёт или сохранить выводы в файл."
         )
         conversation = {
             "conversation_id": conversation_id,
@@ -121,7 +122,11 @@ class ChatService:
 
         active_file = uploaded_file or self._get_active_file(conversation)
         raw_preview_context = self.file_service.build_preview_context(active_file) if active_file else None
-        active_file_context = self._build_ai_file_context(active_file) if active_file else None
+        prefetched_analysis: dict[str, Any] | None = None
+        if active_file:
+            active_file_context, prefetched_analysis = self._build_ai_file_context(active_file, raw_preview_context)
+        else:
+            active_file_context = None
 
         try:
             plan = self.ai_service.plan_response(
@@ -139,6 +144,7 @@ class ChatService:
                 conversation=conversation,
                 active_file=active_file,
                 preview_context=raw_preview_context,
+                analysis_cache=prefetched_analysis,
             )
             conversation["messages"].append(assistant_message)
             return self._persist(conversation)
@@ -212,12 +218,14 @@ class ChatService:
         conversation: dict[str, Any],
         active_file: StoredFile | None,
         preview_context: dict[str, Any] | None,
+        analysis_cache: dict[str, Any] | None = None,
     ) -> None:
         if not active_file:
             return
 
         notes: list[str] = []
-        analysis_cache: dict[str, Any] | None = None
+        # analysis_cache может прийти уже заполненным из _build_ai_file_context —
+        # тогда повторно анализ не считаем (устраняет дубль чтения .docx).
         preview_cache = preview_context
 
         for action in actions:
@@ -244,7 +252,8 @@ class ChatService:
                     if analysis_cache is None:
                         analysis_cache = self.analysis_service.analyze(active_file)
                     chart_records = self.file_service.get_output_artifacts(active_file.file_id)["charts"]
-                    if not chart_records:
+                    # Графики строятся только по табличным данным; для документа отчёт идёт без них.
+                    if not chart_records and active_file.kind != "document":
                         self.chart_service.generate_default_charts(active_file)
                         chart_records = self.file_service.get_output_artifacts(active_file.file_id)["charts"]
                     report = self.report_service.generate_report(
@@ -282,11 +291,23 @@ class ChatService:
         if preview_context:
             assistant_message["preview"] = self._compact_preview(preview_context)
 
-    def _build_ai_file_context(self, stored_file: StoredFile | None) -> dict[str, Any] | None:
-        if not stored_file:
-            return None
+    def _build_ai_file_context(
+        self,
+        stored_file: StoredFile | None,
+        preview_context: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Возвращает (context_for_ai, full_analysis).
 
-        preview = self.file_service.build_preview_context(stored_file)
+        full_analysis переиспользуется в _apply_actions, чтобы не считать
+        анализ дважды за один оборот (был дубль «Completed ... analysis»).
+        Для изображений анализа здесь нет — возвращаем None, он посчитается
+        один раз уже в _apply_actions.
+        """
+        if not stored_file:
+            return None, None
+
+        # Переиспользуем уже построенный preview, чтобы не читать файл дважды.
+        preview = preview_context or self.file_service.build_preview_context(stored_file)
         context: dict[str, Any] = {
             "file_id": stored_file.file_id,
             "original_name": stored_file.original_name,
@@ -311,7 +332,24 @@ class ChatService:
             context["analysis_summary"] = analysis["summary"]
             context["analysis_stats"] = analysis["stats"][:6]
             context["insights"] = analysis["insights"][:5]
-            return context
+            return context, analysis
+
+        if preview["kind"] == "document":
+            context.update(
+                {
+                    "preview_kind": "document",
+                    "paragraph_count": preview["paragraph_count"],
+                    "table_count": preview["table_count"],
+                    "word_count": preview["word_count"],
+                    "paragraphs": preview["paragraphs"][:25],
+                    "text_excerpt": preview["text_excerpt"],
+                    "tables": preview["tables"][:2],
+                }
+            )
+            analysis = self.analysis_service.analyze(stored_file)
+            context["analysis_summary"] = analysis["summary"]
+            context["insights"] = analysis["insights"][:5]
+            return context, analysis
 
         context.update(
             {
@@ -324,7 +362,7 @@ class ChatService:
                 "storage_url": preview["storage_url"],
             }
         )
-        return context
+        return context, None
 
     def _handle_local_prompt(
         self,
@@ -339,18 +377,18 @@ class ChatService:
             if not active_file:
                 return self._new_message(
                     "assistant",
-                    "Пока нет активного файла. Загрузите CSV, Excel, JSON или изображение. После этого можно попросить анализ, график, отчёт или сохранение в файл.",
+                    "Пока нет активного файла. Загрузите CSV, Excel, JSON, документ DOCX или изображение. После этого можно попросить анализ, график, отчёт или сохранение в файл.",
                 )
 
             return self._new_message(
                 "assistant",
-                "Для активного файла могу показать предпросмотр, собрать анализ, построить `histogram`, `bar` или `line`, сделать DOCX-отчёт и сохранить краткую markdown-сводку. Для выбора колонок напишите, например: `Построй line chart x: date y: revenue`.",
+                "Для активного файла могу показать предпросмотр, собрать анализ, построить `histogram`, `bar` или `line`, сделать DOCX-отчёт и сохранить краткую markdown-сводку. Для документов доступны анализ, отчёт и сводка (графики — только по таблицам). Для выбора колонок напишите, например: `Построй line chart x: date y: revenue`.",
             )
 
         if not active_file:
             return self._new_message(
                 "assistant",
-                "Сначала нужен файл или изображение. После загрузки я смогу строить графики и сохранять результаты.",
+                "Сначала нужен файл, документ или изображение. После загрузки я смогу строить графики и сохранять результаты.",
             )
 
         if action == "preview":
@@ -393,7 +431,7 @@ class ChatService:
                 preview = self.file_service.build_preview_context(active_file)
                 analysis = self.analysis_service.analyze(active_file)
                 chart_records = self.file_service.get_output_artifacts(active_file.file_id)["charts"]
-                if not chart_records:
+                if not chart_records and active_file.kind != "document":
                     self.chart_service.generate_default_charts(active_file)
                     chart_records = self.file_service.get_output_artifacts(active_file.file_id)["charts"]
                 report = self.report_service.generate_report(active_file, analysis, chart_records[:3], preview)
@@ -519,6 +557,16 @@ class ChatService:
                     f"{preview['row_count']} строк",
                     f"{preview['column_count']} колонок",
                     f"{len(preview['numeric_columns'])} numeric",
+                ],
+            }
+        if preview["kind"] == "document":
+            return {
+                "kind": "document",
+                "paragraphs": preview["paragraphs"][:12],
+                "meta": [
+                    f"{preview['paragraph_count']} параграфов",
+                    f"{preview['table_count']} таблиц",
+                    f"{preview['word_count']} слов",
                 ],
             }
         return {

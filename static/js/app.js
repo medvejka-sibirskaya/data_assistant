@@ -13,11 +13,24 @@ const setupComposer = () => {
         resize();
         textarea.addEventListener("input", resize);
 
+        textarea.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                const form = textarea.closest("form");
+                if (form) {
+                    form.requestSubmit();
+                }
+            }
+        });
+
         document.querySelectorAll("[data-prompt]").forEach((button) => {
             button.addEventListener("click", () => {
                 textarea.value = button.dataset.prompt || "";
-                textarea.focus();
                 resize();
+                const form = textarea.closest("form");
+                if (form) {
+                    form.requestSubmit();
+                }
             });
         });
     }

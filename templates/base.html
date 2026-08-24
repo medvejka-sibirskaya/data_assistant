@@ -18,14 +18,13 @@
                 <small>чат для файлов, графиков и отчётов</small>
             </span>
         </a>
-        <nav class="topnav">
-            <a href="/">Новый чат</a>
-        </nav>
     </header>
 
     <main class="page-frame">
         {% block shell %}{% endblock %}
     </main>
+
+    <a class="new-chat-fab" href="/" title="Начать новый чат">+ Новый чат</a>
 
     <div id="global-loader" class="global-loader htmx-indicator">
         <div class="loader-ring"></div>

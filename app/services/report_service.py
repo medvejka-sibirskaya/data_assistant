@@ -45,12 +45,22 @@ class ReportService:
         header_cells = summary_table.rows[0].cells
         header_cells[0].text = "Метрика"
         header_cells[1].text = "Значение"
-        for label, value in {
-            "Rows / Height": analysis["summary"]["rows"],
-            "Columns / Width": analysis["summary"]["columns"],
-            "Numeric metrics": analysis["summary"]["numeric_columns"],
-            "Missing cells": analysis["summary"]["missing_cells"],
-        }.items():
+
+        if stored_file.kind == "document":
+            summary_metrics = {
+                "Параграфов": analysis["summary"]["rows"],
+                "Таблиц": analysis["summary"]["columns"],
+                "Слов": analysis["summary"].get("words", 0),
+                "Пропусков": analysis["summary"]["missing_cells"],
+            }
+        else:
+            summary_metrics = {
+                "Rows / Height": analysis["summary"]["rows"],
+                "Columns / Width": analysis["summary"]["columns"],
+                "Numeric metrics": analysis["summary"]["numeric_columns"],
+                "Missing cells": analysis["summary"]["missing_cells"],
+            }
+        for label, value in summary_metrics.items():
             row = summary_table.add_row().cells
             row[0].text = str(label)
             row[1].text = str(value)
@@ -94,6 +104,21 @@ class ReportService:
                 cells = preview_table.add_row().cells
                 for index, value in enumerate(row_values[: len(headers)]):
                     cells[index].text = str(value)
+        elif stored_file.kind == "document":
+            for paragraph in preview_context.get("paragraphs", [])[:15]:
+                document.add_paragraph(paragraph)
+            for table_rows in preview_context.get("tables", [])[:2]:
+                if not table_rows:
+                    continue
+                cols = len(table_rows[0])
+                doc_table = document.add_table(rows=1, cols=cols)
+                doc_table.style = "Table Grid"
+                for index, header in enumerate(table_rows[0]):
+                    doc_table.rows[0].cells[index].text = str(header)
+                for row_values in table_rows[1:]:
+                    cells = doc_table.add_row().cells
+                    for index, value in enumerate(row_values[:cols]):
+                        cells[index].text = str(value)
         else:
             document.add_paragraph(
                 f"Изображение {preview_context['image_width']}×{preview_context['image_height']} ({preview_context['image_mode']})"
