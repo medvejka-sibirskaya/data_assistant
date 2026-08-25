@@ -183,4 +183,4 @@ docker-compose up --build -d
 
 **medvejka-sibirskaya** — [GitHub](https://github.com/medvejka-sibirskaya)
 
-Проект из серии учебных работ по Prompt Engineering и AI-интеграциям.
+Проект из серии работ по Prompt Engineering и AI-интеграциям.
