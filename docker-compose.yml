@@ -9,4 +9,6 @@ services:
     volumes:
       - ./storage/uploads:/app/storage/uploads
       - ./storage/outputs:/app/storage/outputs
+      - ./storage/chats:/app/storage/chats
+      - ./storage/logs:/app/storage/logs
     restart: unless-stopped
