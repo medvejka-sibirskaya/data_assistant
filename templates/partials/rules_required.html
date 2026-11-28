@@ -1,0 +1,23 @@
+<section id="page-shell" class="page-stack">
+    {# 27.11 (решение владельца): отказ без серверно подтверждённых правил —
+       текст отказа и открытый модал; принятие = нативная форма в модале
+       (POST /rules/ack), после редиректа страница открывается с cookie. #}
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">AI Data Assistant</p>
+            <h1>Нужно подтвердить правила</h1>
+        </div>
+    </div>
+    {% if error_message %}
+        <div class="alert alert-error">{{ error_message }}</div>
+    {% endif %}
+    {% include "partials/rules_modal.html" %}
+    <p class="privacy-note">
+        Вариант без JavaScript: отметьте «С правилами ознакомлен(а)» и нажмите
+        «Принять» — страница перезагрузится уже с подтверждением.
+    </p>
+    {# 27.11 (разворот владельца): refusal — теперь и точка входа (главная =
+       сразу чат) — контакты держим рядом компактной строкой. #}
+    <p class="privacy-note subtle">Связаться с разработчиком: <a href="/go/telegram">@example_support</a>,
+        <a href="/go/email">support@example.com</a>, <a href="/go/site">example.com</a>.</p>
+</section>

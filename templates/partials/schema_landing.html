@@ -1,0 +1,26 @@
+{# Этап 8: Structured data лендинга (JSON-LD). Только подтверждённые факты: #}
+{# бесплатное демо, веб-приложение. #}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "name": "AI Data Assistant",
+      "url": "{{ base_public_url() }}/"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "name": "AI Data Assistant",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "RUB",
+        "description": "Бесплатное демо"
+      }
+    }
+  ]
+}
+</script>

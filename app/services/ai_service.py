@@ -17,6 +17,58 @@ except ImportError:  # pragma: no cover - handled at runtime when dependency is 
 
 logger = logging.getLogger(__name__)
 
+# Этап 6: русские названия графиков → внутренние ключи chart_type.
+# Внутренние ключи (histogram|bar|line|pie|scatter) не переименовываются;
+# маппинг применяется и к ответу модели, и к локальным fallback-командам.
+CHART_TYPE_ALIASES = {
+    "гистограмма": "histogram",
+    "гистограмму": "histogram",
+    "гистограмм": "histogram",
+    "гист": "histogram",  # ревью GLM-4: инфлекции и укороченные формы
+    "histogram": "histogram",
+    "линейный график": "line",
+    "линейный": "line",
+    "линейную": "line",
+    "линейная": "line",
+    "линию": "line",
+    "линия": "line",
+    "линии": "line",
+    "лине": "line",
+    "line": "line",
+    "столбчатая диаграмма": "bar",
+    "столбчатую": "bar",
+    "столбчатая": "bar",
+    "столбч": "bar",
+    "bar": "bar",
+    "круговая диаграмма": "pie",
+    "круговую": "pie",
+    "круговая": "pie",
+    "pie": "pie",
+    "точечная диаграмма": "scatter",
+    "точечную": "scatter",
+    "точечная": "scatter",
+    "scatter": "scatter",
+}
+
+
+def normalize_chart_type(raw_value: Any) -> str | None:
+    """Строка от модели или пользователя → внутренний chart_type (или None).
+
+    Допускает русские названия («круговая диаграмма» → 'pie') и англицизмы;
+    нераспознанное → None (вызывающий решает, что со значениями по умолчанию).
+    """
+    text = str(raw_value or "").strip().lower()
+    if not text:
+        return None
+    if text in CHART_TYPE_ALIASES:
+        return CHART_TYPE_ALIASES[text]
+    # Модель может вернуть «круговая» посреди фразы — ищем по подстрокам
+    # от длинных ключей к коротким, чтобы «столбчатая диаграмма» не съелась «bar»-подстрокой.
+    for key in sorted(CHART_TYPE_ALIASES, key=len, reverse=True):
+        if key in text:
+            return CHART_TYPE_ALIASES[key]
+    return None
+
 
 class AIServiceError(RuntimeError):
     """Base AI service error."""
@@ -34,6 +86,9 @@ class AIServiceRequestError(AIServiceError):
 class AIPlan:
     assistant_message: str
     actions: list[dict[str, Any]]
+    # Этап 4: фактический usage от Responses API (None — ProxyAPI не вернул).
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class AIService:
@@ -52,10 +107,11 @@ class AIService:
     def plan_response(
         self,
         *,
-        conversation_messages: list[dict[str, Any]],
-        user_text: str,
-        active_file: StoredFile | None,
-        active_file_context: dict[str, Any] | None,
+        conversation_messages: list[dict[str, Any]] | None = None,
+        user_text: str | None = None,
+        active_file: StoredFile | None = None,
+        active_file_context: dict[str, Any] | None = None,
+        input_payload: list[dict[str, Any]] | None = None,
     ) -> AIPlan:
         if OpenAI is None:
             raise AIServiceConfigurationError(
@@ -71,20 +127,123 @@ class AIService:
             response = client.responses.create(
                 model=self.settings.openai_model,
                 instructions=self._system_prompt(),
-                input=self._build_input(
-                    conversation_messages=conversation_messages,
-                    user_text=user_text,
-                    active_file=active_file,
-                    active_file_context=active_file_context,
+                # Этап 4: жёсткий потолок генерации (DEMO_MAX_OUTPUT_TOKENS;
+                # 0/отрицательное — не ограничивать).
+                max_output_tokens=(
+                    self.settings.demo_max_output_tokens
+                    if self.settings.demo_max_output_tokens > 0
+                    else None
+                ),
+                # Ревью (GLM #8): payload может быть собран заранее (одна сборка
+                # на ход) — тогда повторного _build_input не требуется.
+                input=(
+                    input_payload
+                    if input_payload is not None
+                    else self._build_input(
+                        conversation_messages=conversation_messages or [],
+                        user_text=user_text or "",
+                        active_file=active_file,
+                        active_file_context=active_file_context,
+                    )
                 ),
             )
         except Exception as exc:  # pragma: no cover - depends on external API/network
             logger.exception("OpenAI request failed")
             raise AIServiceRequestError(str(exc)) from exc
 
-        payload = self._parse_response_text(getattr(response, "output_text", ""))
+        # Ревью (раунд 2 #2): usage снимается ДО парсинга — при сбое разбора
+        # фактические токены не теряются (крепятся к исключению и попадают
+        # в api_usage с error_kind='parse_error').
+        try:
+            usage = getattr(response, "usage", None)
+        except Exception:
+            usage = None
+        input_tokens = getattr(usage, "input_tokens", None)
+        output_tokens = getattr(usage, "output_tokens", None)
+
+        # Ревью (GLM #1): всё ПОСЛЕ фактического вызова API (usage/парсинг)
+        # маппится в AIServiceRequestError — запрос уже ушёл, деньги потрачены:
+        # слот не возвращается, попытка попадает в api_usage (result='error').
+        try:
+            payload = self._parse_response_text(getattr(response, "output_text", ""))
+        except Exception as exc:
+            logger.exception("OpenAI response could not be parsed (request already sent)")
+            error = AIServiceRequestError(f"Ответ модели получен, но не разобран: {exc}")
+            error.input_tokens = input_tokens
+            error.output_tokens = output_tokens
+            raise error from exc
+
+        # Этап 4: usage ответа (Responses API: usage.input_tokens/output_tokens).
+        # Если ProxyAPI его не вернул — None, в api_usage уйдут NULL.
+        payload.input_tokens = input_tokens
+        payload.output_tokens = output_tokens
         logger.info("OpenAI plan received with %s actions", len(payload.actions))
         return payload
+
+    def build_ai_input(
+        self,
+        *,
+        conversation_messages: list[dict[str, Any]],
+        user_text: str,
+        active_file: StoredFile | None,
+        active_file_context: dict[str, Any] | None,
+    ) -> list[dict[str, Any]]:
+        """Публичная сборка входного payload (одна на ход: оценка + запрос)."""
+        return self._build_input(
+            conversation_messages=conversation_messages,
+            user_text=user_text,
+            active_file=active_file,
+            active_file_context=active_file_context,
+        )
+
+    def estimate_input_tokens(
+        self,
+        *,
+        payload: list[dict[str, Any]] | None = None,
+        conversation_messages: list[dict[str, Any]] | None = None,
+        user_text: str = "",
+        active_file: StoredFile | None = None,
+        active_file_context: dict[str, Any] | None = None,
+    ) -> int:
+        """Эвристическая оценка входных токенов ДО вызова API (этап 4).
+
+        Ревью (GLM #3): «символы/4» занижал кириллицу — ASCII считается /4,
+        не-ASCII (кириллица) /2.5 (o200k ≈ 2–3 символа/токен).
+        Ревью (DS #2): изображения тоже в оценке — по объёму base64-вложения /4
+        (следствие для дефолта 20000: практический потолок картинки ~80KB;
+        отражено в отчёте этапа — решение владельцу).
+        """
+        if payload is None:
+            payload = self._build_input(
+                conversation_messages=conversation_messages or [],
+                user_text=user_text,
+                active_file=active_file,
+                active_file_context=active_file_context,
+            )
+        total = self._count_tokens(self._system_prompt())
+        for item in payload:
+            for content in item.get("content", []):
+                if content.get("type") == "input_text":
+                    total += self._count_tokens(content.get("text", ""))
+                elif content.get("type") == "input_image":
+                    # image_url бывает строкой или словарём OpenAI-формата
+                    # {"url": ...} — считаем обе формы (раунд 2 #6).
+                    total += self._count_tokens(self._image_url_text(content.get("image_url", "")))
+        return total
+
+    @staticmethod
+    def _image_url_text(image_url: Any) -> str:
+        """Из input_image берём URL-строку: строка или {"url": ...} (OpenAI-формат)."""
+        if isinstance(image_url, dict):
+            return str(image_url.get("url", ""))
+        return str(image_url)
+
+    @staticmethod
+    def _count_tokens(text: str) -> int:
+        """ASCII ≈ 4 символа/токен, не-ASCII (кириллица) ≈ 2.5 символа/токен."""
+        ascii_chars = sum(1 for symbol in text if ord(symbol) < 128)
+        other_chars = len(text) - ascii_chars
+        return int(ascii_chars / 4 + other_chars / 2.5)
 
     def _get_client(self):
         if self._client is None:
@@ -165,6 +324,8 @@ class AIService:
             "Если данных недостаточно для вывода — прямо говори об этом, а не додумывай. "
             "Не придумывай действия вне разрешённого списка. "
             "Если пользователь просит график, отчёт, анализ или сохранение, добавь соответствующее действие в `actions`. "
+            "Названия графиков пользователь может давать по-русски: гистограмма → histogram, линейный график → line, "
+            "столбчатая диаграмма → bar, круговая диаграмма → pie, точечная диаграмма → scatter. "
             "Если активный файл — изображение, используй визуальное содержимое изображения в ответе. "
             "Если активный файл — таблица, опирайся на переданные поля, preview, summary и признаки колонок. "
             "Если активный файл — документ (DOCX), опирайся на переданный текст (paragraphs, text_excerpt) и таблицы; "
@@ -198,8 +359,11 @@ class AIService:
                 continue
             normalized = {"type": action_type}
             if action_type == "generate_chart":
-                chart_type = str(item.get("chart_type", "bar")).strip().lower()
-                normalized["chart_type"] = (chart_type if chart_type in {"histogram", "bar", "line", "pie", "scatter"} else "bar") 
+                # Этап 6: модель может прислать название и по-русски — нормализуем
+                # к внутреннему ключу; неизвестное значение → bar (как раньше).
+                normalized["chart_type"] = (
+                    normalize_chart_type(item.get("chart_type")) or "bar"
+                )
                 normalized["x_column"] = self._clean_optional_text(item.get("x_column"))
                 normalized["y_column"] = self._clean_optional_text(item.get("y_column"))
             actions.append(normalized)

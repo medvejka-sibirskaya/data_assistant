@@ -12,10 +12,8 @@ venv/
 .env.local
 
 # Рабочие данные: внутри контейнера создаются пустые папки в Dockerfile
-storage/uploads/*
-storage/outputs/*
-storage/chats/*
-storage/logs/*
+storage/
+tests/tmp_storage/
 
 # IDE и локальные хелперы
 .vscode/

@@ -192,9 +192,21 @@ h3 {
 
 .chat-stage {
     display: grid;
-    grid-template-rows: auto minmax(420px, 1fr) auto;
-    min-height: calc(100vh - 8.8rem);
     padding: 1.2rem;
+}
+
+.chat-guide {
+    margin: 0.35rem 0;
+    font-size: 0.84rem;
+}
+
+.chat-guide a {
+    text-decoration: underline;
+    text-underline-offset: 0.14em;
+}
+
+#chat-help {
+    scroll-margin-top: 5rem;
 }
 
 .chat-stage__header,
@@ -233,16 +245,23 @@ h3 {
 }
 
 h1 {
-    font-size: clamp(2rem, 4vw, 3.6rem);
+    /* Этап 6 (раунд правок, решение владельца): заголовки-страниц уменьшены
+       x1.65…x1.7 от прежнего clamp(2rem, 4vw, 3.6rem); остальное не тронуто. */
+    font-size: clamp(1.25rem, 2.6vw, 2.3rem);
     line-height: 0.95;
 }
 
 .chat-thread {
     display: grid;
+    align-content: start;
     gap: 1rem;
     padding: 1.2rem 0.2rem 1.2rem 0;
     overflow: auto;
     scroll-behavior: smooth;
+}
+
+.chat-stage:not(.chat-stage--locked) .chat-thread {
+    max-height: 55vh;
 }
 
 .message {
@@ -846,14 +865,11 @@ button,
     }
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 900px) {
     .chat-layout {
         grid-template-columns: 1fr;
     }
 
-    .chat-stage {
-        min-height: auto;
-    }
 }
 
 @media (max-width: 760px) {
@@ -872,6 +888,53 @@ button,
         grid-template-columns: 1fr;
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .topbar {
+        padding: 0.65rem 0.8rem;
+    }
+
+    .brand {
+        gap: 0.55rem;
+    }
+
+    .brand-mark {
+        width: 2.25rem;
+        height: 2.25rem;
+    }
+
+    .new-chat-fab {
+        top: 0.65rem;
+        right: 0.75rem;
+        padding: 0.55rem 0.7rem;
+        font-size: 0.85rem;
+    }
+
+    .chat-stage__header > .ghost-btn,
+    .chat-stage__header .eyebrow,
+    .chat-stage__header .subtle {
+        display: none;
+    }
+
+    .composer {
+        margin-top: 0.5rem;
+        padding: 0.65rem;
+    }
+
+    .composer__bottom {
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+
+    .composer__actions {
+        margin-left: auto;
+    }
+
+    .side-rail {
+        position: static;
+        max-height: none;
+        overflow: visible;
     }
 
     .message {
@@ -896,5 +959,544 @@ button,
 
     table {
         min-width: 460px;
+    }
+}
+
+/* Этап 3: предупреждение о данных (152-ФЗ) на лендинге */
+.privacy-note {
+    margin: 1.2rem 0 0;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border, rgba(62, 42, 29, 0.18));
+    border-radius: 10px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--muted, #6b5a4c);
+}
+
+/* Этап 6: новые блоки правой колонки чата */
+.rail-free-title {
+    margin: 0 0 0.5rem;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--choco);
+}
+
+.rail-note {
+    margin: 0.5rem 0 0;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.rail-note a {
+    color: var(--accent-bright);
+    text-decoration: none;
+}
+
+.rail-note a:hover {
+    text-decoration: underline;
+}
+
+.free-access-card .preview-meta,
+.contacts-card .preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0;
+}
+
+.contacts-card .preview-meta a {
+    color: var(--choco);
+    text-decoration: none;
+    border-bottom: 1px dashed var(--choco-line);
+}
+
+.contacts-card .preview-meta a:hover {
+    color: var(--accent-bright);
+}
+
+.implementation-card .primary-btn {
+    display: inline-block;
+    margin-top: 0.6rem;
+    padding: 0.55rem 1rem;
+    font-size: 0.92rem;
+}
+
+.legal-note {
+    margin: 0.6rem 0 0;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--choco-line);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--muted);
+    background: var(--panel-strong);
+}
+
+/* Этап 6: страницы демонстрационных примеров */
+.examples-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    margin-top: 1rem;
+}
+
+.example-card {
+    display: grid;
+    gap: 0.7rem;
+    align-content: start;
+}
+
+.example-task {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+.example-card .artifact-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0;
+}
+
+.example-questions {
+    margin: 0;
+    padding-left: 1.3rem;
+    font-size: 0.94rem;
+    line-height: 1.6;
+}
+
+.example-facts {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.example-answer {
+    margin-top: 0.6rem;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid var(--choco-line);
+    border-radius: 10px;
+    background: var(--panel-strong);
+    font-size: 0.9rem;
+    line-height: 1.55;
+}
+
+.example-answer strong {
+    color: var(--choco);
+}
+
+/* Этап 6 (раунд владельца): KPI-карточки страниц примеров */
+.kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.6rem;
+}
+
+/* Панели блока KPI: единый внутренний отступ (иначе заглушки прилипают к
+   скруглению панели — правка по осмотру владельца). */
+.example-detail-grid .panel {
+    padding: 1rem;
+}
+
+.panel > .kpi-strip {
+    padding: 0;
+}
+
+/* Плитка «Ключевой вывод» — лёгкий акцент границей слева. */
+.insight-tile {
+    border-top: 3px solid var(--accent);
+    display: grid;
+    gap: 0.5rem;
+    align-content: start;
+}
+
+.kpi-card {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--choco-line);
+    border-radius: 12px;
+    background: var(--panel-strong);
+}
+
+.kpi-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+.kpi-value {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.05rem;
+    color: var(--choco);
+}
+
+.kpi-hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+.example-detail-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    margin-top: 1rem;
+}
+
+.top5-list {
+    margin: 0;
+    padding: 0 0 0 1.3rem;
+    font-size: 0.94rem;
+    line-height: 1.7;
+}
+
+.top5-value {
+    color: var(--choco);
+    font-weight: 700;
+    margin-left: 0.3rem;
+}
+
+.top5-extra {
+    color: var(--muted);
+    font-size: 0.82rem;
+    margin-left: 0.4rem;
+}
+
+.insight-big {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--ink);
+}
+
+.kpi-note {
+    margin: 0.6rem 0 0;
+}
+
+/* Этап 6 (решение владельца): графики на страницах примеров — не на всю ширину;
+   только здесь, у артефакт-чипов чата и панели результатов своё поведение. */
+.chart-grid.example-charts .chart-card img {
+    display: block;
+    max-width: min(700px, 100%);
+    margin-inline: auto;
+}
+
+.chart-grid.example-charts .chart-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* Этап 7: форма заявки (/lead) — компактная, в стилистике панелей. */
+.lead-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    max-width: 44rem;
+}
+
+.lead-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.lead-chip {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    font-size: 0.92rem;
+    cursor: pointer;
+}
+
+.lead-chip input {
+    accent-color: var(--accent-bright);
+    margin-top: 0.15rem;
+}
+
+.lead-chip:has(input:checked) {
+    border-color: var(--accent-bright);
+    box-shadow: 0 0 0 1px var(--accent-bright) inset;
+}
+
+.lead-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.lead-field > span {
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.lead-field input,
+.lead-field textarea {
+    width: 100%;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-strong);
+    color: var(--ink);
+    font: inherit;
+}
+
+.lead-consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 0.92rem;
+}
+
+.lead-consent input {
+    accent-color: var(--accent-bright);
+    margin-top: 0.2rem;
+}
+
+.lead-consent a {
+    color: var(--accent-bright);
+}
+
+/* Honeypot: скрыт от людей, виден автозаполнению ботов. */
+.lead-hp {
+    display: none;
+}
+
+/* 26.11 (решение владельца): модальное ознакомление с правилами сервиса. */
+.rules-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(46, 29, 18, 0.55);
+}
+
+.rules-overlay[hidden] {
+    display: none;
+}
+
+.rules-dialog {
+    background: var(--panel-strong);
+    color: var(--ink);
+    width: 100%;
+    max-width: 34rem;
+    max-height: 82vh;
+    overflow: auto;
+    border-radius: 16px;
+    padding: 1.2rem 1.4rem;
+    box-shadow: var(--shadow);
+}
+
+.rules-dialog__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.rules-dialog__head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    color: var(--choco);
+}
+
+.rules-close {
+    border: none;
+    background: none;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--user);
+    padding: 0.1rem 0.3rem;
+}
+
+.rules-dialog__body p {
+    font-size: 0.92rem;
+    line-height: 1.55;
+    margin: 0.55rem 0;
+}
+
+.rules-dialog__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--line);
+}
+
+.rules-ack {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.92rem;
+    cursor: pointer;
+}
+
+.rules-ack input {
+    accent-color: var(--accent-bright);
+}
+
+.rules-accept[disabled] {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.rules-reopen {
+    position: fixed;
+    left: 1rem;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    padding: 0.6rem 1rem;
+    background: var(--panel-strong);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font-size: 0.9rem;
+}
+
+.rules-reopen[hidden] {
+    display: none;
+}
+
+/* --- 27.11 (доработка-возврат): рабочая карточка «Попробуйте бесплатно» на лендинге --- */
+.upload-form {
+    display: flex;
+    flex-direction: column;
+}
+
+.upload-form .dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+    text-align: center;
+    padding: 1.5rem 1rem;
+    margin-bottom: 0.9rem;
+    border-radius: 18px;
+    border: 1px dashed rgba(62, 42, 29, 0.28);
+    background: rgba(62, 42, 29, 0.06);
+    cursor: pointer;
+}
+
+.upload-form .dropzone-badge {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--warm);
+}
+
+.upload-form .dropzone input[type="file"] {
+    max-width: 100%;
+}
+
+.composer--locked .attach-btn {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+/* Памятка под первым сообщением ассистента. */
+.rules-memo {
+    padding: 1.1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+}
+
+.rules-memo h2 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.rules-memo__body p {
+    margin: 0.45rem 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.rules-memo .rules-accept-form {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.chat-stage--locked .chat-stage__header .eyebrow,
+.chat-stage--locked .chat-stage__header .subtle,
+.chat-stage--locked .quick-actions,
+.chat-stage--locked .composer-hint {
+    display: none;
+}
+
+.chat-stage--locked .chat-thread {
+    overflow: visible;
+    padding-block: 0.5rem;
+    gap: 0.45rem;
+}
+
+.chat-stage--locked .rules-memo {
+    padding: 0.75rem 1rem;
+    gap: 0.4rem;
+}
+
+@media (max-width: 760px) {
+    .chat-stage--locked .composer__bottom {
+        display: none;
+    }
+
+    .chat-stage--locked .message {
+        grid-template-columns: 44px minmax(0, 1fr);
+    }
+}
+
+.contacts-card .preview-meta {
+    gap: 0.65rem 1.35rem;
+}
+
+.brand-name {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.55rem;
+}
+
+.admin-password-field {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.admin-password-field button[hidden] {
+    display: none;
+}
+
+.demo-badge {
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    background: var(--choco-soft);
+    color: var(--choco);
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+    .topbar {
+        padding-right: 8rem;
     }
 }

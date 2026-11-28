@@ -1,10 +1,10 @@
 <section id="page-shell" class="page-stack">
     <div class="section-head">
         <div>
-            <p class="eyebrow">Preview</p>
+            <p class="eyebrow">Предпросмотр</p>
             <h1>{{ preview.file.original_name }}</h1>
             <p class="subtle">
-                Тип: {{ preview.kind }} · Размер: {{ preview.file_size_kb }} KB · Загружен: {{ preview.file.created_at }}
+                Тип: {{ preview.kind|ru_kind }} · Размер: {{ preview.file_size_kb }} KB · Загружен: {{ preview.file.created_at }}
             </p>
         </div>
         <div class="head-actions">
@@ -31,7 +31,7 @@
                 <div class="stats-strip">
                     <span>{{ preview.row_count }} строк</span>
                     <span>{{ preview.column_count }} колонок</span>
-                    <span>{{ preview.numeric_columns|length }} numeric</span>
+                    <span>{{ preview.numeric_columns|length }} числовых</span>
                 </div>
                 <div class="table-wrap">
                     <table>
@@ -100,15 +100,15 @@
                 <label>
                     <span>Тип графика</span>
                     <select name="chart_type">
-                        <option value="line">line</option>
-                        <option value="bar">bar</option>
-                        <option value="histogram" selected>histogram</option>
+                        <option value="line">{{ "line"|ru_chart }}</option>
+                        <option value="bar">{{ "bar"|ru_chart }}</option>
+                        <option value="histogram" selected>{{ "histogram"|ru_chart }}</option>
                     </select>
                 </label>
 
                 {% if preview.kind == "table" %}
                     <label>
-                        <span>X column</span>
+                        <span>Ось X (колонка)</span>
                         <select name="x_column">
                             {% for column in preview.dimension_columns %}
                                 <option value="{{ column }}" {% if column == preview.recommended_x %}selected{% endif %}>{{ column }}</option>
@@ -121,13 +121,13 @@
                         </select>
                     </label>
                     <label>
-                        <span>Y column</span>
+                        <span>Ось Y (колонка)</span>
                         <select name="y_column">
                             {% for column in preview.numeric_columns %}
                                 <option value="{{ column }}" {% if column == preview.recommended_y %}selected{% endif %}>{{ column }}</option>
                             {% endfor %}
                             {% if not preview.numeric_columns %}
-                                <option value="">Auto</option>
+                                <option value="">Авто</option>
                             {% endif %}
                         </select>
                     </label>

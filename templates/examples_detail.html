@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block shell %}
+<section id="page-shell" class="page-stack">
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">Демонстрационный пример</p>
+            <h1>{{ example.title }}</h1>
+            <p class="subtle">{{ example.task }}</p>
+        </div>
+        <div class="head-actions">
+            <a class="ghost-btn" href="/examples">Все примеры</a>
+            <a class="secondary-btn" href="{{ example.download_url }}">Скачать исходный файл ({{ example.file_name }}, {{ "%.1f"|format(result.file_size_kb) }} KB)</a>
+        </div>
+    </div>
+
+    {% if result.kind != "document" %}
+        <div class="example-facts panel">
+            <h3>Файл</h3>
+            <div class="preview-meta">
+                <span>{{ result.file_name }}</span>
+                <span>{{ result.summary.rows }} {{ "пикс." if result.kind == "image" else "строк" }}</span>
+                <span>{{ result.summary.columns }} колонок</span>
+                <span>{{ result.summary.numeric_columns }} числовых</span>
+                <span>{{ result.summary.missing_cells }} пропусков</span>
+            </div>
+        </div>
+    {% endif %}
+
+    {% if result.kpi %}
+    <div class="panel">
+        <div class="kpi-strip">
+            {% for card in result.kpi.cards %}
+                <div class="kpi-card">
+                    <span class="kpi-label">{{ card.label }}</span>
+                    <strong class="kpi-value">{{ card.value }}</strong>
+                    <span class="kpi-hint">{{ card.hint }}</span>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="example-detail-grid">
+        <article class="panel">
+            <div class="card-heading">
+                <h3>{{ result.kpi.top5_title }}</h3>
+            </div>
+            <ol class="top5-list">
+                {% for item in result.kpi.top5 %}
+                    <li>
+                        <strong>{{ item.name }}</strong>
+                        <span class="top5-value">{{ item.value }}</span>
+                        {% if item.extra %}<span class="top5-extra">{{ item.extra }}</span>{% endif %}
+                    </li>
+                {% endfor %}
+            </ol>
+        </article>
+        <article class="panel insight-tile">
+            <div class="card-heading">
+                <h3>Ключевой вывод</h3>
+            </div>
+            <p class="insight-big">{{ result.kpi.key_insight }}</p>
+        </article>
+    </div>
+    <p class="rail-note kpi-note">KPI, топ-5 и ключевой вывод рассчитаны локальным движком по исходному файлу.</p>
+    {% endif %}
+
+    <div class="panel">
+        <div class="card-heading">
+            <h2>Вопросы к ассистенту</h2>
+            <p>Реальные запросы, которые можно задать по такому файлу в чате.</p>
+        </div>
+        <ol class="example-questions">
+            {% for question in example.questions %}
+                <li>{{ question }}</li>
+            {% endfor %}
+        </ol>
+        <div class="example-answers">
+            {% if result.answers %}
+                {% for answer in result.answers %}
+                    <div class="example-answer">
+                        <strong>Ответ ассистента ({{ answer.key }})</strong>
+                        <p>{{ answer.text|tiny_md|safe }}</p>
+                    </div>
+                {% endfor %}
+                <p class="rail-note">Готовые ответы ассистента: генерация на модели {{ ai_model }} по демо-файлу; графики и статистика на странице рассчитаны локальным движком.</p>
+            {% else %}
+                <div class="empty-card">
+                    <strong>Ответы ассистента — слоты заполняются</strong>
+                    <p>Готовые ответы ассистента на эти вопросы генерируются на модели {{ ai_model }} по демо-файлу и появятся здесь после финальной проверки. Пока на странице показаны честные расчёты локального движка.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if result.charts %}
+        <div class="panel">
+            <div class="card-heading">
+                <h2>Графики</h2>
+                <p>Построены движком приложения по загруженному файлу.</p>
+            </div>
+            <div class="chart-grid example-charts">
+                {% for chart in result.charts %}
+                    <figure class="chart-card">
+                        <img src="{{ chart.png }}" alt="{{ chart.title }}">
+                        <figcaption>
+                            <span>{{ chart.description }}</span>
+                        </figcaption>
+                    </figure>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    {% if result.stats %}
+        <div class="panel">
+            <div class="card-heading">
+                <h2>Статистика</h2>
+                <p>Собрана локальным анализом по этому файлу.</p>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            {% for header in result.stats[0].keys() %}
+                                <th>{{ header|ru_stat_header }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in result.stats %}
+                            <tr>
+                                {% for value in row.values() %}
+                                    <td>{{ value }}</td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+
+    {% if result.insights or result.local_conclusions %}
+        <div class="panel">
+            <div class="card-heading">
+                <h2>Выводы</h2>
+                <p>Итоги по данным файла.</p>
+            </div>
+            <div class="insight-list">
+                {% for insight in result.insights %}
+                    <div class="insight-item">{{ insight }}</div>
+                {% endfor %}
+                {% for conclusion in result.local_conclusions %}
+                    <div class="insight-item">{{ conclusion }}</div>
+                {% endfor %}
+            </div>
+            {% if result.model_conclusions %}
+                <div class="example-answer">
+                    <strong>Выводы ассистента</strong>
+                    <p>{{ result.model_conclusions|tiny_md|safe }}</p>
+                    <p class="rail-note">Генерация на модели {{ ai_model }} по демо-файлу; списки выше — локальный движок.</p>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <div class="panel">
+        <div class="card-heading">
+            <h2>Готовые артефакты</h2>
+            <p>Скачиваются без регистрации.</p>
+        </div>
+        <div class="download-stack">
+            <a class="download-card" href="{{ example.download_url }}">
+                <div>
+                    <strong>{{ example.file_name }}</strong>
+                    <span>Исходный файл примера</span>
+                </div>
+                <span>Скачать</span>
+            </a>
+            <a class="download-card" href="{{ result.report_url }}">
+                <div>
+                    <strong>{{ result.report_name }}</strong>
+                    <span>DOCX-отчёт по этому файлу</span>
+                </div>
+                <span>Скачать</span>
+            </a>
+        </div>
+    </div>
+
+    <p class="privacy-note">{{ result.honesty_note }}</p>
+    <p class="privacy-note">Результаты примера доступны без демо-лимита; лимит (1 документ, 5 запросов, 24 часа) расходуется только при работе в чате со своими файлами.</p>
+</section>
+{% endblock %}

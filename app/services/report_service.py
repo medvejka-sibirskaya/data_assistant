@@ -26,7 +26,11 @@ class ReportService:
         analysis: dict[str, Any],
         charts: list[dict[str, Any]],
         preview_context: dict[str, Any],
+        generated_at: str | None = None,
     ) -> dict[str, str]:
+        """generated_at (этап 6, ревью С1): фиксированная метка в СОДЕРЖИМОЕ
+        отчёта для воспроизводимых сборок (build_examples); None — как раньше,
+        фактическое время генерации (живой чат)."""
         self.file_service.ensure_storage()
         report_name = self._build_report_name(stored_file.file_id)
         report_path = self.settings.output_dir / report_name
@@ -37,7 +41,8 @@ class ReportService:
 
         document.add_paragraph(f"Исходный файл: {stored_file.original_name}")
         document.add_paragraph(f"Тип: {stored_file.kind}")
-        document.add_paragraph(f"Сформирован: {datetime.now(tz=UTC).strftime('%Y-%m-%d %H:%M:%S UTC')}")
+        generated_label = generated_at or datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+        document.add_paragraph(f"Сформирован: {generated_label}")
 
         document.add_heading("Краткое резюме", level=1)
         summary_table = document.add_table(rows=1, cols=2)

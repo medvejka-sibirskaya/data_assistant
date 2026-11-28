@@ -1,5 +1,5 @@
-<section id="page-shell" class="chat-layout">
-    <div class="chat-stage panel">
+<section id="page-shell" class="chat-layout"{% if analytics_goals %} data-metrika-goals="{{ analytics_goals|join(',') }}"{% endif %}>
+    <div class="chat-stage panel{% if rules_locked %} chat-stage--locked{% endif %}">
         <div class="chat-stage__header">
             <div>
                 <p class="eyebrow">AI Workspace</p>
@@ -7,11 +7,15 @@
                 <p class="subtle">
                     Отправляйте текст, загружайте таблицы и изображения, стройте графики и сохраняйте результаты в файлы прямо в диалоге.
                 </p>
+                <p class="chat-guide">Команды и примеры — в разделе <a href="#chat-help">«Как пользоваться»</a>.</p>
                 <div class="preview-meta">
                     {% if ai_enabled %}
                         <span>OpenAI: {{ ai_model }}</span>
                     {% else %}
                         <span>OpenAI не настроен</span>
+                    {% endif %}
+                    {% if not demo_owner and demo_requests_limit is not none %}
+                        <span>Осталось запросов: {{ demo_requests_left }} из {{ demo_requests_limit }}</span>
                     {% endif %}
                 </div>
             </div>
@@ -22,17 +26,17 @@
             {% for message in messages %}
                 <article class="message message--{{ message.role }}">
                     <div class="message__avatar">
-                        {% if message.role == "assistant" %}AI{% else %}You{% endif %}
+                        {% if message.role == "assistant" %}AI{% else %}Вы{% endif %}
                     </div>
                     <div class="message__body">
                         <div class="message__meta">
                             <strong>
                                 {% if message.role == "assistant" %}Data Assistant{% else %}Вы{% endif %}
                             </strong>
-                            <span>{{ message.time_label }}</span>
+                            <span class="message-time" data-utc="{{ message.created_at }}">{{ message.time_label }}</span>
                         </div>
 
-                        <div class="message-text">{{ message.text }}</div>
+                        <div class="message-text">{% if rules_locked and loop.first %}Я подключён к OpenAI.{% else %}{{ message.text }}{% endif %}</div>
 
                         {% if message.attachments %}
                             <div class="artifact-stack">
@@ -50,7 +54,7 @@
                                                 <a class="ghost-btn" href="{{ attachment.preview_url }}" target="_blank" rel="noreferrer">Открыть</a>
                                             {% endif %}
                                             {% if attachment.download_url %}
-                                                <a class="secondary-btn" href="{{ attachment.download_url }}">Скачать</a>
+                                                <a class="secondary-btn" href="{{ attachment.download_url }}" download>Скачать</a>
                                             {% endif %}
                                         </div>
                                     </div>
@@ -101,7 +105,7 @@
                                         {% endfor %}
                                     </div>
                                 {% else %}
-                                    <img class="message-preview-image" src="{{ message.preview.image_url }}" alt="Preview">
+                                    <img class="message-preview-image" src="{{ message.preview.image_url }}" alt="Предпросмотр файла">
                                     <div class="preview-meta">
                                         {% for item in message.preview.meta %}
                                             <span>{{ item }}</span>
@@ -114,10 +118,10 @@
                         {% if message.analysis %}
                             <div class="analysis-card">
                                 <div class="stats-strip">
-                                    <span>{{ message.analysis.summary.rows }} rows/px</span>
-                                    <span>{{ message.analysis.summary.columns }} cols</span>
-                                    <span>{{ message.analysis.summary.numeric_columns }} numeric</span>
-                                    <span>{{ message.analysis.summary.missing_cells }} missing</span>
+                                    <span>{{ message.analysis.summary.rows }} строк/пикс.</span>
+                                    <span>{{ message.analysis.summary.columns }} колонок</span>
+                                    <span>{{ message.analysis.summary.numeric_columns }} числовых</span>
+                                    <span>{{ message.analysis.summary.missing_cells }} пропусков</span>
                                 </div>
 
                                 {% if message.analysis.insights %}
@@ -154,9 +158,18 @@
                         {% endif %}
                     </div>
                 </article>
+                {% if loop.first and rules_locked %}
+                    {% if error_message %}
+                        <div class="alert alert-error">{{ error_message }}</div>
+                    {% endif %}
+                    {% include "partials/rules_memo.html" %}
+                {% endif %}
             {% endfor %}
         </div>
 
+        {% if rules_locked %}
+            <div class="composer composer--locked">
+        {% else %}
         <form
             class="composer"
             hx-post="/chat/{{ conversation.conversation_id }}/message"
@@ -165,22 +178,24 @@
             hx-encoding="multipart/form-data"
             enctype="multipart/form-data"
         >
+        {% endif %}
             <div class="composer__top">
                 <textarea
                     id="message-text"
                     name="message_text"
                     rows="1"
-                    placeholder="Например: проанализируй файл, построй histogram, создай отчёт или сохрани summary в markdown"
+                    {% if rules_locked %}disabled{% endif %}
+                    placeholder="Например: проанализируй файл, построй гистограмму, создай отчёт или сохрани сводку в Markdown"
                 ></textarea>
                 <p class="composer-hint">Enter — отправить · Shift+Enter — новая строка</p>
             </div>
 
             <div class="quick-actions" role="group" aria-label="Быстрые действия">
-                <button class="quick-btn" type="button" data-prompt="Покажи предпросмотр активного файла" {% if not active_preview %}disabled{% endif %}>Preview</button>
-                <button class="quick-btn" type="button" data-prompt="Проанализируй текущий файл" {% if not active_preview %}disabled{% endif %}>Анализ</button>
-                <button class="quick-btn" type="button" data-prompt="Построй histogram для активного файла" {% if not active_preview %}disabled{% endif %}>График</button>
-                <button class="quick-btn" type="button" data-prompt="Сформируй отчёт по активному файлу" {% if not active_preview %}disabled{% endif %}>DOCX</button>
-                <button class="quick-btn" type="button" data-prompt="Сохрани выводы в markdown">Summary</button>
+                <button class="quick-btn" type="button" data-prompt="Покажи предпросмотр активного файла" {% if rules_locked or not active_preview %}disabled{% endif %}>Предпросмотр</button>
+                <button class="quick-btn" type="button" data-prompt="Проанализируй текущий файл" {% if rules_locked or not active_preview %}disabled{% endif %}>Анализ</button>
+                <button class="quick-btn" type="button" data-prompt="Построй гистограмму для активного файла" {% if rules_locked or not active_preview %}disabled{% endif %}>График</button>
+                <button class="quick-btn" type="button" data-prompt="Сформируй отчёт по активному файлу" {% if rules_locked or not active_preview %}disabled{% endif %}>DOCX</button>
+                <button class="quick-btn" type="button" data-prompt="Сохрани выводы в markdown" {% if rules_locked %}disabled{% endif %}>Сводка</button>
             </div>
 
             <div class="composer__bottom">
@@ -189,7 +204,8 @@
                         id="data-file"
                         name="data_file"
                         type="file"
-                        accept=".csv,.xlsx,.xls,.json,.docx,.png,.jpg,.jpeg,.bmp,.gif,.webp"
+                        {% if rules_locked %}disabled{% endif %}
+                        accept=".csv,.xlsx,.json,.docx,.png,.jpg,.jpeg,.bmp,.gif,.webp"
                     >
                     <span>Файл или изображение</span>
                 </label>
@@ -197,25 +213,25 @@
                 <div id="selected-file-pill" class="selected-file-pill" hidden></div>
 
                 <div class="composer__actions">
-                    <button class="primary-btn" type="submit">Отправить</button>
+                    <button class="primary-btn" type="submit" {% if rules_locked %}disabled{% endif %}>Отправить</button>
                 </div>
             </div>
-        </form>
+        {% if rules_locked %}</div>{% else %}</form>{% endif %}
     </div>
 
     <aside class="side-rail">
-        <details class="panel rail-section help-card">
+        <details id="chat-help" class="panel rail-section help-card">
             <summary class="help-summary">Как пользоваться</summary>
-            <p class="help-intro">Бот работает с файлами: анализирует, строит графики, собирает отчёты. Просто опишите задачу словами.</p>
+            <p class="help-intro">Ассистент работает с файлами: анализирует, строит графики, собирает отчёты. Просто опишите задачу словами.</p>
 
             <div class="help-block">
                 <h3>Что умеет</h3>
                 <ul class="help-list">
                     <li><strong>Анализ</strong> — статистика, пропуски, выводы по данным.</li>
-                    <li><strong>Графики</strong> — histogram, line, bar, pie, scatter (по таблицам).</li>
+                    <li><strong>Графики</strong> — гистограмма, линейный график, столбчатая, круговая и точечная диаграммы (по таблицам).</li>
                     <li><strong>Документы</strong> — читает DOCX: текст, таблицы, выводы.</li>
                     <li><strong>Отчёт DOCX</strong> — готовый документ с выводами.</li>
-                    <li><strong>Summary</strong> — сводка в markdown.</li>
+                    <li><strong>Сводка</strong> — итоги в markdown-файле.</li>
                 </ul>
             </div>
 
@@ -225,15 +241,15 @@
                     <li><code>проанализируй файл</code></li>
                     <li><code>проанализируй документ</code></li>
                     <li><code>покажи предпросмотр</code></li>
-                    <li><code>построй pie по колонке «Город»</code></li>
+                    <li><code>построй круговую диаграмму по колонке «Город»</code></li>
                     <li><code>сформируй отчёт</code></li>
-                    <li><code>сохрани summary</code></li>
+                    <li><code>сохрани сводку</code></li>
                 </ul>
             </div>
 
             <div class="help-block">
                 <h3>Быстрые кнопки</h3>
-                <p class="help-note">Под строкой ввода: Preview, Анализ, График, DOCX, Summary — отправляют команду сразу.</p>
+                <p class="help-note">Под строкой ввода: Предпросмотр, Анализ, График, DOCX, Сводка — отправляют команду сразу.</p>
             </div>
 
             <div class="help-block">
@@ -246,8 +262,18 @@
 
             <div class="help-block">
                 <h3>Форматы файлов</h3>
-                <p class="help-note">Таблицы: CSV, XLSX, XLS, JSON. Документы: DOCX. Изображения: PNG, JPG, BMP, GIF, WEBP.</p>
+                <p class="help-note">Таблицы: CSV, XLSX, JSON. Документы: DOCX. Изображения: PNG, JPG, BMP, GIF, WEBP.</p>
                 <p class="help-note"><strong>Старые .doc</strong> не поддерживаются — откройте файл в Word или LibreOffice и сохраните как .docx.</p>
+            </div>
+
+            <div class="help-block">
+                <h3>Бесплатный доступ</h3>
+                <ul class="help-list">
+                    <li><strong>1 документ</strong> и <strong>5 запросов</strong> за демо-сессию.</li>
+                    <li><strong>24 часа</strong> с первой загрузки; регистрация не нужна.</li>
+                    <li>Загруженные файлы и результаты скачиваются в течение <strong>24 часов</strong>.</li>
+                    <li>Готовые примеры — в блоке «Демонстрационные примеры» ниже, они доступны <strong>без лимита</strong>.</li>
+                </ul>
             </div>
         </details>
 
@@ -263,14 +289,14 @@
                     <div class="context-card">
                         <div class="context-card__title">
                             <strong>{{ active_preview.file.original_name }}</strong>
-                            <span>{{ active_preview.kind }}</span>
+                            <span>{{ active_preview.kind|ru_kind }}</span>
                         </div>
 
                         {% if active_preview.kind == "table" %}
                             <div class="preview-meta">
                                 <span>{{ active_preview.row_count }} строк</span>
                                 <span>{{ active_preview.column_count }} колонок</span>
-                                <span>{{ active_preview.numeric_columns|length }} numeric</span>
+                                <span>{{ active_preview.numeric_columns|length }} числовых</span>
                             </div>
                         {% elif active_preview.kind == "document" %}
                             <div class="preview-meta">
@@ -317,7 +343,7 @@
                             >
                                 <button class="file-chip {% if file.is_active %}is-active{% endif %}" type="submit">
                                     <strong>{{ file.original_name }}</strong>
-                                    <span>{{ file.kind }} · {{ file.size_kb }} KB · {{ file.time_label }}</span>
+                                    <span>{{ file.kind|ru_kind }} · {{ file.size_kb }} KB · {{ file.time_label }}</span>
                                 </button>
                             </form>
                         {% endfor %}
@@ -351,10 +377,58 @@
                 {% else %}
                     <div class="empty-card">
                         <strong>Артефактов ещё нет</strong>
-                        <p>Постройте график, сделайте отчёт или сохраните summary.</p>
+                        <p>Постройте график, сделайте отчёт или сохраните сводку.</p>
                     </div>
                 {% endif %}
             </div>
         </details>
+
+        <details class="panel rail-section collapsible-card" id="examples-block">
+            <summary class="rail-summary">Демонстрационные примеры</summary>
+            <div class="rail-body">
+                <p class="rail-sub">Попробуйте на готовых файлах — без регистрации и без расхода лимита.</p>
+                <div class="example-list">
+                    {% for example in examples %}
+                        <a class="download-card" href="{{ example.detail_url }}">
+                            <div>
+                                <strong>{{ example.title }}</strong>
+                                <span>{{ example.blurb }}</span>
+                            </div>
+                            <span>Открыть</span>
+                        </a>
+                    {% endfor %}
+                </div>
+                <p class="rail-note">Примеры доступны без лимита.</p>
+            </div>
+        </details>
+
+        {% if not demo_owner %}
+        <div class="panel rail-section free-access-card">
+            <h3 class="rail-free-title">Бесплатный доступ</h3>
+            <div class="preview-meta">
+                <span>Документы: {{ free_access.documents_left }} из {{ free_access.documents_limit }} доступно</span>
+                <span>Без регистрации</span>
+            </div>
+            {% if free_access.expires_at_iso %}
+                <p class="rail-note">Доступ до <span class="message-time" data-utc="{{ free_access.expires_at_iso }}">{{ free_access.expires_at_iso }}</span> (по вашему часовому поясу)</p>
+            {% endif %}
+        </div>
+
+        {% endif %}
+
+        <div class="panel rail-section implementation-card">
+            <h3 class="rail-free-title">Нужен такой ассистент для вашего бизнеса?</h3>
+            <p class="rail-note">Индивидуальное внедрение под ваш процесс и ваши данные — обсудим задачу и вариант размещения.</p>
+            <a class="primary-btn" href="/go/telegram">Обсудить проект</a>
+        </div>
+
+        <div class="panel rail-section contacts-card">
+            <h3 class="rail-free-title">Контакты</h3>
+            <div class="preview-meta">
+                <a href="/go/telegram">Telegram</a>
+                <a href="/go/email">Email</a>
+                <a href="/go/site">example.com</a>
+            </div>
+        </div>
     </aside>
 </section>

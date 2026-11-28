@@ -1,0 +1,39 @@
+{# 26.11 (решение владельца): модальное ознакомление с текстом «Правила
+   использования демонстрационного сервиса» (вербатим, без сокращений).
+   27.11, решение владельца: подтверждение — СЕРВЕРНО (форма POST /rules/ack →
+   подписанная cookie rules_ack, HttpOnly, SameSite=Lax, 24 ч); состояние
+   «принято» рендерится серверно (data-rules-ack / hidden) — HttpOnly-cookie
+   JS не читает. Крестик = НЕ принять: блокировка остаётся, окно снова
+   открывается плашкой. До принятия JS блокирует формы/кнопки страницы.
+   Подключается в index.html, chat.html и на странице отказа
+   (partials/rules_required.html). #}
+<div id="rules-overlay" class="rules-overlay" data-rules-ack="{% if rules_ack %}1{% else %}0{% endif %}" {% if rules_ack %}hidden{% endif %}>
+    <div class="rules-dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+        <div class="rules-dialog__head">
+            <h2 id="rules-title">Правила использования демонстрационного сервиса</h2>
+            <button type="button" id="rules-close" class="rules-close" aria-label="Закрыть правила">×</button>
+        </div>
+        <div class="rules-dialog__body">
+            <p>Не загружайте и не вводите персональные данные, конфиденциальную информацию, сведения, составляющие коммерческую или иную охраняемую законом тайну.</p>
+            <p>Используйте только учебные, синтетические или предварительно обезличенные данные.</p>
+            <p>Для анализа файлов и текстовых запросов их содержимое может передаваться внешнему сервису искусственного интеллекта OpenAI через ProxyAPI, в том числе для обработки за пределами Российской Федерации.</p>
+            <p>Демонстрационная сессия доступна в течение 24 часов. После окончания установленного срока хранения файлы, история диалога и сформированные результаты подлежат автоматической очистке из рабочего хранилища сервиса.</p>
+            <p>Обработка информации внешними поставщиками осуществляется в соответствии с их условиями использования и политиками конфиденциальности.</p>
+            <p>Перед загрузкой убедитесь, что предоставляемая информация не содержит персональных данных и сведений ограниченного доступа.</p>
+        </div>
+        <div class="rules-dialog__foot">
+            <label class="rules-ack">
+                <input type="checkbox" id="rules-ack-checkbox" required>
+                <span>С правилами ознакомлен(а)</span>
+            </label>
+            {# Нативная форма (не htmx): работает и постранично, и после htmx-свопа отказа. #}
+            <form method="post" action="/rules/ack" class="rules-accept-form">
+                <button type="submit" id="rules-accept" class="primary-btn rules-accept" disabled>Принять</button>
+            </form>
+        </div>
+    </div>
+</div>
+<div id="rules-reopen" class="rules-reopen" hidden>
+    <span>Для загрузки файлов и отправки сообщений нужно принять правила.</span>
+    <button type="button" id="rules-reopen-btn" class="ghost-btn">Открыть правила</button>
+</div>

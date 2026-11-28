@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block shell %}
+<style>
+    .admin-wrap h1, .admin-wrap h2 { color: #3e2a1d; }
+    .admin-table { border-collapse: collapse; width: 100%; margin: 0.5rem 0 1rem; }
+    .admin-table th, .admin-table td { border-bottom: 1px solid #e7d9c3; padding: 0.35rem 0.5rem; font-size: 0.85rem; text-align: left; }
+    .admin-table th { color: #5c3a28; font-weight: 600; }
+    .admin-wrap { display: grid; gap: 0.9rem; }
+    .admin-wrap .admin-panel { min-width: 0; padding: clamp(0.9rem, 3vw, 1.6rem); }
+    .admin-table-scroll { overflow-x: auto; }
+    .admin-restore-form { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .admin-restore-form input { width: min(20rem, 100%); }
+    .admin-summary .admin-summary-table { min-width: 0; max-width: 46rem; }
+    .admin-summary-table th, .admin-summary-table td { padding-block: 0.6rem; }
+    .admin-summary-table tbody th { font-weight: 400; }
+    .admin-summary-table .admin-number { text-align: right; font-variant-numeric: tabular-nums; }
+    .admin-summary-table tr > :last-child { padding-right: clamp(0.75rem, 3vw, 1.5rem); }
+    .admin-kv { font-size: 0.9rem; margin: 0.25rem 0; }
+    .lead-status-form { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+    .lead-status-form select, .lead-status-form input { font-size: 0.8rem; padding: 0.15rem 0.3rem; }
+    .admin-btn { font-size: 0.8rem; padding: 0.15rem 0.6rem; cursor: pointer; }
+    .admin-msg { color: #5c3a28; background: #f1e4cf; padding: 0.4rem 0.7rem; border-radius: 8px; }
+    .admin-error { color: #c96442; }
+    .admin-muted { color: #8c7361; font-size: 0.75rem; }
+    details.admin-section { margin-bottom: 1rem; }
+    details.admin-section > summary { cursor: pointer; font-weight: 600; color: #5c3a28; }
+</style>
+<section class="admin-wrap">
+    <div class="panel admin-panel">
+        <h1>Админка</h1>
+        <p class="admin-muted">
+            Период:
+            {% for p in periods %}
+                {% if p == period %}<strong>{{ {'today': 'сегодня', '7d': '7 дней', '30d': '30 дней', 'all': 'всё время'}[p] }}</strong>
+                {% else %}<a href="/admin?period={{ p }}">{{ {'today': 'сегодня', '7d': '7 дней', '30d': '30 дней', 'all': 'всё время'}[p] }}</a>{% endif %}
+                {% if not loop.last %} · {% endif %}
+            {% endfor %}
+            | <form method="post" action="/admin/logout" style="display:inline"><button type="submit" class="admin-btn">Выйти</button></form>
+        </p>
+    </div>
+
+    <div class="panel admin-panel admin-summary">
+        <h2 id="admin-summary-title">Сводка ({{ {'today': 'сегодня', '7d': '7 дней', '30d': '30 дней', 'all': 'всё время'}[period] }})</h2>
+        <table class="admin-table admin-summary-table" aria-labelledby="admin-summary-title">
+            <thead>
+                <tr>
+                    <th scope="col">Показатель</th>
+                    <th scope="col" class="admin-number">Количество</th>
+                    <th scope="col" class="admin-number">Доля от визитов</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in summary_rows %}
+                <tr>
+                    <th scope="row">{{ row.label }}</th>
+                    <td class="admin-number">{{ row.value }}</td>
+                    <td class="admin-number">{% if row.share is not none %}{{ ('%.1f'|format(row.share))|replace('.', ',') }} %{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="admin-kv">Расходы за период: <strong>{{ cost_period }}</strong> · всё время: <strong>{{ cost_all_time }}</strong></p>
+    </div>
+
+    <!-- 26.11, решение владельца: панель «Заявки» скрыта (коммерческий модуль
+         консервирован, POST /lead закрыт турникетом). Экспорт-эндпоинт
+         /admin/export/leads и код обработки статусов сохранены; панель
+         возвращается при открытии заявок (см. docs/отчёты/ЭТАП_9_10). -->
+
+    <div class="panel admin-panel">
+        <h2>Гостевые квоты (использованное демо — последние 50)</h2>
+        {% if visitors %}
+        <div class="admin-table-scroll">
+        <table class="admin-table">
+            <tr><th>Хеш посетителя</th><th>Демо</th><th>Состояние</th><th>Активность</th></tr>
+            {% for visitor in visitors %}
+            <tr>
+                <td>{{ visitor["visitor_id"] }}</td>
+                <td>{{ visitor["demo_used"] }}</td>
+                <td>{{ visitor["state"] }}</td>
+                <td>{{ visitor["last_seen"] }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        </div>
+        {% else %}<p class="admin-muted">Использованных демо-слотов нет.</p>{% endif %}
+        <p><label for="admin-restore-visitor">Восстановить демо-доступ</label></p>
+        <form method="post" action="/admin/visitors/restore" class="admin-restore-form">
+            <input id="admin-restore-visitor" type="text" name="hashed_id" placeholder="hashed_id">
+            <button type="submit" class="admin-btn">Восстановить</button>
+        </form>
+        <p class="admin-muted">IP не хранится — посетители различаются только HMAC-хешем; восстановление попадает в аудит ниже.</p>
+    </div>
+
+    <div class="panel admin-panel">
+        <h2>Аудит администратора</h2>
+        {% if audit %}
+        <div class="admin-table-scroll">
+        <table class="admin-table">
+            <tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Детали</th></tr>
+            {% for entry in audit %}
+            <tr><td>{{ entry["at"] }}</td><td>{{ entry["actor"] }}</td><td>{{ entry["action"] }}</td><td>{{ entry["details"] }}</td></tr>
+            {% endfor %}
+        </table>
+        </div>
+        {% else %}<p class="admin-muted">Записей аудита нет.</p>{% endif %}
+        <p>Экспорт аналитики (без контактов): <a href="/admin/export/events">Скачать события CSV</a>.</p>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,60 @@
+{# Этап 8 + ревью 26.11: счётчик Яндекс Метрики — подключается только при заданном #}
+{# env YANDEX_METRIKA_ID (иначе partial молчит: деградация полная). #}
+{# Целям чата передаём имена событий без содержимого полей и файлов. #}
+{% set metrika_id = yandex_metrika_id() %}
+{% if metrika_id %}
+<!-- Yandex.Metrika counter -->
+<script type="text/javascript">
+    (function(m, e, t, r, i, k, a) {
+        m[i] = m[i] || function() { (m[i].a = m[i].a || []).push(arguments); };
+        m[i].l = 1 * new Date();
+        k = e.createElement(t), a = e.getElementsByTagName(t)[0];
+        k.async = 1; k.src = r; a.parentNode.insertBefore(k, a);
+    })(window, document, "script", "https://mc.yandex.ru/metrika/tag.js", "ym");
+
+    ym({{ metrika_id }}, "init", {
+        clickmap: false,
+        trackLinks: false,
+        accurateTrackBounce: true,
+        sendTitle: false,
+        {% if chat_analytics %}
+        url: {{ (base_public_url() ~ '/')|tojson }},
+        referrer: "",
+        {% endif %}
+        webvisor: false
+    });
+
+    document.documentElement.dataset.metrikaId = "{{ metrika_id }}";
+
+    // Цели этапа 8 (ревью 26.11 п.3: по фактам, не по попыткам):
+    // - lead_view — GET /lead (просмотр формы);
+    // - example_view — каталог и страницы примеров;
+    // - lead_submit — ТОЛЬКО успешная запись заявки (роут ставит data-lead-success
+    //   для inserted|duplicate; honeypot-«успех» бота цель не триггерит);
+    // - outbound_click — клик по ссылке /go/* (исходящие редиректы этапа 5).
+    // Формы/чаты не прослушиваются: сбои целей не критичны для работы сайта.
+    try {
+        var pathname = location.pathname;
+        if (pathname.indexOf("/examples") === 0) {
+            ym({{ metrika_id }}, "reachGoal", "example_view");
+        } else if (pathname === "/lead") {
+            ym({{ metrika_id }}, "reachGoal", "lead_view");
+        }
+        if (document.querySelector("[data-lead-success]")) {
+            ym({{ metrika_id }}, "reachGoal", "lead_submit");
+        }
+        document.addEventListener("click", function(event) {
+            var link = event.target.closest ? event.target.closest('a[href^="/go/"]') : null;
+            if (link) {
+                ym({{ metrika_id }}, "reachGoal", "outbound_click");
+            }
+        });
+    } catch (goalError) {
+        /* цели не критичны */
+    }
+</script>
+<noscript>
+    <div><img src="https://mc.yandex.ru/watch/{{ metrika_id }}" style="position:absolute; left:-9999px;" alt=""></div>
+</noscript>
+<!-- /Yandex.Metrika counter -->
+{% endif %}

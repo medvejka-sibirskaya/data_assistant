@@ -1,0 +1,25 @@
+{# Этап 8 + ревью 26.11 (п.1): инвертированная логика. Canonical/OG — ТОЛЬКО #}
+{# для белого списка публичных путей (page_is_public: /, /examples, 3 примера). #}
+{# Всё остальное — noindex без canonical (сессии, lead, заглушки 404/500, #}
+{# будущая админка этапа 9), даже если роут забыл выставить noindex-флаг. #}
+{% if noindex or not page_is_public(request.url.path) %}
+    <meta name="robots" content="noindex, nofollow">
+{% else %}
+    {% set canonical_url = base_public_url() ~ request.url.path %}
+    <link rel="canonical" href="{{ canonical_url }}">
+    <meta name="description" content="{{ page_description or 'Чат с ИИ-аналитиком данных на русском: загрузите CSV, Excel, DOCX или изображение, получите анализ, графики и DOCX-отчёт. Демо бесплатно, загрузка без регистрации, файл удаляется автоматически не позднее 24 часов.' }}">
+    <meta property="og:title" content="{{ page_title or 'AI Data Assistant — ИИ-аналитик данных' }}">
+    <meta property="og:type" content="website">
+    <meta property="og:description" content="{{ page_description or 'Чат с ИИ-аналитиком данных на русском: загрузите CSV, Excel, DOCX или изображение, получите анализ, графики и DOCX-отчёт. Демо бесплатно, загрузка без регистрации, файл удаляется автоматически не позднее 24 часов.' }}">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:image" content="{{ base_public_url() }}/static/ai-data-assistant-og.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="AI Data Assistant — чат для анализа данных">
+    {% if yandex_verification() %}
+    <meta name="yandex-verification" content="{{ yandex_verification() }}">
+    {% endif %}
+    {% if google_verification() %}
+    <meta name="google-site-verification" content="{{ google_verification() }}">
+    {% endif %}
+{% endif %}

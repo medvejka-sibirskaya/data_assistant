@@ -3,9 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ page_title or "AI Data Chat" }}</title>
+    {# Этап 8 + ревью 26.11: темповый noindex хотфикса снят; robots задаёт партиал
+       по белому списку публичных путей + noindex-флагу роутов. #}
+    {% include "partials/seo_head.html" %}
+    <title>{{ page_title or "AI Data Assistant — чат по данным и файлам" }}</title>
+    <link rel="icon" type="image/png" href="/static/favicon.png">
     <link rel="stylesheet" href="/static/css/styles.css">
-    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <!-- Этап 6: htmx локально (static/vendor), без CDN — внешние зависимости фронтенда запрещены -->
+    <script src="/static/vendor/htmx-1.9.12.min.js"></script>
     <script defer src="/static/js/app.js"></script>
 </head>
 <body>
@@ -13,9 +18,9 @@
     <header class="topbar">
         <a class="brand" href="/">
             <span class="brand-mark">AI</span>
-            <span>
+            <span class="brand-name">
                 <strong>AI Data Chat</strong>
-                <small>чат для файлов, графиков и отчётов</small>
+                <span class="demo-badge">Демо-версия</span>
             </span>
         </a>
     </header>
@@ -24,11 +29,15 @@
         {% block shell %}{% endblock %}
     </main>
 
-    <a class="new-chat-fab" href="/" title="Начать новый чат">+ Новый чат</a>
+    <a class="new-chat-fab" href="/start" title="Новый чат">+ Новый чат</a>
 
     <div id="global-loader" class="global-loader htmx-indicator">
         <div class="loader-ring"></div>
         <span>Выполняем запрос…</span>
     </div>
+
+    {% if not session_page or chat_analytics %}
+        {% include "partials/yandex_metrika.html" %}
+    {% endif %}
 </body>
 </html>

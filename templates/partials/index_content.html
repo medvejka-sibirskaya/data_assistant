@@ -1,13 +1,19 @@
 <section id="page-shell" class="page-grid">
+    {% if error_message %}
+        <div class="alert alert-error">{{ error_message }}</div>
+    {% endif %}
+    {% if success_message %}
+        <div class="alert alert-success">{{ success_message }}</div>
+    {% endif %}
     <div class="hero-card">
-        <p class="eyebrow">Production-ready data workspace</p>
-        <h1>Загружайте файлы, получайте preview, анализ, графики и готовые отчёты.</h1>
+        <p class="eyebrow">AI Data Assistant</p>
+        <h1>Ваш персональный ИИ-аналитик данных</h1>
         <p class="hero-text">
-            Интерфейс работает через FastAPI + Jinja2 + HTMX, без SPA и без публичного API.
-            Поддерживаются CSV, Excel, JSON и изображения.
+            Загрузите таблицу или документ, получите анализ, графики и готовый отчёт без программирования.
+            Поддерживаются CSV, Excel, JSON, документы DOCX и изображения.
         </p>
         <div class="hero-points">
-            <span>Preview первых строк</span>
+            <span>Предпросмотр первых строк</span>
             <span>Статистика и NaN-профиль</span>
             <span>PNG-графики на сервере</span>
             <span>DOCX-отчёт для скачивания</span>
@@ -15,17 +21,16 @@
     </div>
 
     <div class="upload-card">
+        {# 27.11 (решение владельца, доработка-возврат): восстановлен вход в демо —
+           рабочая карточка вместо хотфикс-заглушки «Сервис на модернизации».
+           Форма — как в исходной разметке лендинга (hx-post /upload → своп
+           #page-shell на preview_content); правила модал вне #page-shell
+           и переживает своп. Без подтверждённых правил сервер отдаёт отказ
+           (403) с открытым модалом — JS-гейт только UX. #}
         <div class="card-heading">
-            <h2>Загрузка файла</h2>
-            <p>Перетащите файл в зону ниже или выберите вручную.</p>
+            <h2>Попробуйте бесплатно</h2>
+            <p>Загрузите файл — получите предпросмотр, статистику и графики. Дальше — чат с ассистентом по данным.</p>
         </div>
-
-        {% if error_message %}
-            <div class="alert alert-error">{{ error_message }}</div>
-        {% endif %}
-        {% if success_message %}
-            <div class="alert alert-success">{{ success_message }}</div>
-        {% endif %}
 
         <form
             class="upload-form"
@@ -37,26 +42,32 @@
         >
             <label class="dropzone" for="data-file">
                 <input id="data-file" name="data_file" type="file" accept=".csv,.xlsx,.xls,.json,.png,.jpg,.jpeg,.bmp,.gif,.webp" required>
-                <span class="dropzone-badge">Drag & drop</span>
-                <strong>Выберите CSV, Excel, JSON или изображение</strong>
-                <small>Лимит файла задаётся через `.env`. По умолчанию: 10MB.</small>
+                <span class="dropzone-badge">Drag &amp; drop</span>
+                <strong>Выберите CSV, Excel, JSON, DOCX или изображение</strong>
+                <small>Демо: один документ, файл удаляется автоматически не позднее чем через 24 часа.</small>
             </label>
             <button class="primary-btn" type="submit">Загрузить и открыть preview</button>
         </form>
 
-        <div class="support-grid">
-            <article>
-                <h3>Табличные данные</h3>
-                <p>Автоопределение типов колонок, mean / median / std и разбор пропусков.</p>
-            </article>
-            <article>
-                <h3>Изображения</h3>
-                <p>Preview, анализ яркости и канальных значений, серверные графики по пикселям.</p>
-            </article>
-            <article>
-                <h3>Результаты</h3>
-                <p>Скачиваемые PNG-графики и DOCX-отчёт без перехода на внешний API.</p>
-            </article>
+        <div class="card-heading">
+            <h3>Открыть чат</h3>
+            <p>Задавайте вопросы по данным словами: анализ, графики, DOCX-отчёт, экспорт.</p>
         </div>
+        <p class="start-chat-action">
+            <a class="secondary-btn" href="/start">Открыть чат ассистента</a>
+        </p>
+
+        {# Контакты — компактной строкой (были карточкой на хотфикс-лендинге). #}
+        <p class="privacy-note subtle">Связаться с разработчиком: <a href="/go/telegram">@example_support</a>,
+            <a href="/go/email">support@example.com</a>, <a href="/go/site">example.com</a>.</p>
+
+        {# 26.11, решение владельца: утверждённый текст правил опубликован
+           в модальном окне ознакомления (partials/rules_modal.html) —
+           встроенный длинный блок заменён краткой строкой. #}
+        <p class="privacy-note">
+            Работа с файлами и чатом доступна только после ознакомления и принятия
+            правил использования демонстрационного сервиса — окно правил
+            открывается автоматически.
+        </p>
     </div>
 </section>

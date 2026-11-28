@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block shell %}
+<section id="page-shell" class="page-stack lead-page">
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">AI Data Assistant</p>
+            <h1>Заявка</h1>
+            <p class="subtle">
+                Оставьте контакт — свяжусь с вами и договоримся о деталях.
+                Платежей и подписок на этой странице нет.
+            </p>
+        </div>
+        <div class="head-actions">
+            <a class="ghost-btn" href="/">На главную</a>
+        </div>
+    </div>
+
+    {% if success_message %}
+        <div class="alert alert-success">{{ success_message }}</div>
+        <p class="subtle">Заявка сохранена в базе заявок сервиса.</p>
+        {% if lead_success %}
+        {# Этап 8 (ревью 26.11 п.3): маркер реальной записи — триггер цели Метрики
+           lead_submit; honeypot-«успех» бота приходит без этого маркера. #}
+        <div data-lead-success="1" hidden></div>
+        {% endif %}
+    {% else %}
+        {% if error_message %}
+            <div class="alert alert-error">{{ error_message }}</div>
+        {% endif %}
+        <form method="post" action="/lead" class="panel lead-form">
+            <div class="card-heading">
+                <h2>Тип заявки</h2>
+            </div>
+            <div class="lead-chip-row">
+                {% for value, label in type_labels.items() %}
+                    <label class="lead-chip">
+                        <input type="radio" name="lead_type" value="{{ value }}" {% if value == selected_type %}checked{% endif %}>
+                        <span>{{ label }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+
+            <label class="lead-field">
+                <span>Контакт: Telegram или email</span>
+                <input
+                    type="text"
+                    name="contact"
+                    value="{{ contact_value }}"
+                    maxlength="{{ contact_max }}"
+                    required
+                    placeholder="@username или name@example.com"
+                >
+            </label>
+
+            <label class="lead-field">
+                <span>Комментарий (необязательно)</span>
+                <textarea
+                    name="comment"
+                    maxlength="{{ comment_max }}"
+                    placeholder="Кратко: какая задача или какие данные"
+                >{{ comment_value }}</textarea>
+            </label>
+
+            {# Honeypot (этап 7): скрытое поле для ботов; заполнено — тихий успех без записи. #}
+            <div class="lead-hp" aria-hidden="true">
+                <label for="company_website">Сайт компании</label>
+                <input type="text" id="company_website" name="company_website" tabindex="-1" autocomplete="off">
+            </div>
+
+            <label class="lead-consent">
+                <input type="checkbox" name="consent" value="1" required>
+                <span>
+                    Соглашаюсь на обработку указанных в заявке данных для связи по заявке —
+                    <a href="#soglasie">текст согласия</a>
+                    (проект, требует юридической проверки).
+                </span>
+            </label>
+
+            <button class="primary-btn" type="submit">Отправить заявку</button>
+
+            <p class="privacy-note">
+                Данные заявки (контакт, тип, комментарий) используются только для связи
+                по вашей заявке и хранятся до её отработки; третьим лицам не передаются.
+                Оплата на этой стадии не подключена.
+            </p>
+        </form>
+
+        <details id="soglasie" class="panel collapsible-card">
+            <summary class="rail-summary">Текст согласия на обработку данных</summary>
+            <div class="rail-body lead-consent-text">
+                <p>
+                    Отправляя заявку, вы соглашаетесь на обработку разработчиком сервиса
+                    AI Data Assistant следующих данных: указанный вами контакт
+                    (Telegram-адрес или email), выбранный тип заявки и указанный
+                    вами комментарий.
+                </p>
+                <p>
+                    Цель обработки — связь с вами по вашей заявке: уточнение деталей
+                    и обсуждение условий. Данные не передаются третьим лицам,
+                    не используются для рассылок и автоматизированных решений.
+                </p>
+                <p>
+                    Данные хранятся до отработки заявки и удаляются после её закрытия;
+                    более долгий срок возможен только по отдельной договорённости с вами.
+                </p>
+                <p>
+                    Без согласия форма заявки не отправляется. Полный текст согласия
+                    готовится как проект и требует юридической проверки перед
+                    публичным запуском сервиса.
+                </p>
+            </div>
+        </details>
+    {% endif %}
+</section>
+{% endblock %}

@@ -49,7 +49,6 @@ class FileReadError(FileServiceError):
 SUPPORTED_EXTENSIONS = {
     ".csv": "table",
     ".xlsx": "table",
-    ".xls": "table",
     ".json": "table",
     ".docx": "document",
     ".png": "image",
@@ -81,6 +80,7 @@ class StoredFile:
     created_at: str
     absolute_path: str
     relative_path: str
+    session_id: str | None = None
 
     @property
     def path(self) -> Path:
@@ -95,7 +95,7 @@ class FileService:
         self.settings.upload_dir.mkdir(parents=True, exist_ok=True)
         self.settings.output_dir.mkdir(parents=True, exist_ok=True)
 
-    async def save_upload(self, upload: UploadFile) -> StoredFile:
+    async def save_upload(self, upload: UploadFile, session_id: str | None = None) -> StoredFile:
         self.ensure_storage()
 
         original_name = upload.filename or "upload"
@@ -107,8 +107,13 @@ class FileService:
                     "Формат .doc не поддерживается. Откройте файл в Word или LibreOffice "
                     "и сохраните как .docx (Файл → Сохранить как → .docx), затем загрузите снова."
                 )
+            if extension == ".xls":
+                raise UnsupportedFileError(
+                    "Формат .xls не поддерживается. Пересохраните файл как .xlsx "
+                    "(Файл → Сохранить как → Книга Excel), затем загрузите снова."
+                )
             raise UnsupportedFileError(
-                "Поддерживаются CSV, Excel, JSON, документы DOCX и изображения PNG/JPG/JPEG/BMP/GIF/WEBP."
+                "Поддерживаются CSV, Excel (.xlsx), JSON, документы DOCX и изображения PNG/JPG/JPEG/BMP/GIF/WEBP."
             )
 
         file_id = uuid4().hex
@@ -136,6 +141,8 @@ class FileService:
             destination.unlink(missing_ok=True)
             raise EmptyFileError("Файл пустой. Загрузите файл с данными.")
 
+        self._verify_content(destination, kind)
+
         content_type = upload.content_type or mimetypes.guess_type(destination.name)[0] or "application/octet-stream"
         stored_file = StoredFile(
             file_id=file_id,
@@ -148,16 +155,86 @@ class FileService:
             created_at=_utc_now(),
             absolute_path=str(destination),
             relative_path=f"uploads/{saved_name}",
+            session_id=session_id,
         )
         self._write_metadata(stored_file)
         logger.info("Saved upload %s (%s)", stored_file.file_id, stored_file.original_name)
         return stored_file
+
+    def _verify_content(self, path: Path, kind: str) -> None:
+        """Содержимое должно соответствовать расширению: пробуем открыть тем же
+        стеком, которым файл будут читать дальше. Содержимое, объявленное
+        клиентом (content_type), не является гарантией.
+
+        Нулевой байт здесь проверяем только у текстовых табличных форматов:
+        валидные PNG/JPEG и DOCX (zip) содержат \\x00 легально.
+        """
+        try:
+            if kind == "image":
+                with Image.open(path) as img:
+                    img.verify()
+            elif kind == "document":
+                self._verify_docx(path)
+            else:
+                self._verify_table(path)
+        except FileServiceError:
+            path.unlink(missing_ok=True)
+            logger.warning("Отклонён файл %s: содержимое не соответствует формату.", path.name)
+            raise
+        except Exception:
+            path.unlink(missing_ok=True)
+            logger.warning(
+                "Отклонён файл %s: не удалось разобрать содержимое.", path.name, exc_info=True
+            )
+            raise FileReadError("Содержимое файла не соответствует выбранному формату.") from None
+
+    @staticmethod
+    def _read_head(path: Path, size: int = 4096) -> bytes:
+        with path.open("rb") as handle:
+            return handle.read(size)
+
+    @staticmethod
+    def _verify_docx(path: Path) -> None:
+        import zipfile
+
+        with zipfile.ZipFile(path) as bundle:
+            if "word/document.xml" not in bundle.namelist():
+                raise FileReadError("Это не документ Word. Сохраните файл как .docx и загрузите снова.")
+
+    @staticmethod
+    def _verify_table(path: Path) -> None:
+        suffix = path.suffix.lower()
+        if suffix == ".xlsx":
+            pd.read_excel(path, nrows=5)
+            return
+        if suffix == ".json":
+            with path.open("r", encoding="utf-8-sig") as handle:
+                json.load(handle)
+            return
+        # CSV и текст: файл текстовый по определению — нулевой байт означает
+        # бинарный мусор; HTML/XML-страница под видом CSV тоже отклоняется.
+        head = FileService._read_head(path)
+        head_text = head.decode("utf-8", errors="replace")
+        if b"\x00" in head:
+            raise FileReadError("Содержимое файла не похоже на табличные данные.")
+        if head_text.lstrip().lower().startswith(("<!doctype html", "<html", "<?xml")):
+            raise FileReadError("Файл выглядит как HTML/XML-страница, а не табличные данные.")
+        # Читаем с диска, а не из обрезанной головы: pandas сам остановится
+        # после nrows, а многострочные поля в кавычках не порвутся.
+        pd.read_csv(path, nrows=5, encoding="utf-8-sig")
 
     def get_file(self, file_id: str) -> StoredFile:
         metadata_path = self.settings.upload_dir / f"{file_id}.json"
         if not metadata_path.exists():
             raise FileReadError("Файл не найден или срок хранения истек.")
         return StoredFile(**json.loads(metadata_path.read_text(encoding="utf-8")))
+
+    def get_file_for_session(self, session_id: str | None, file_id: str) -> StoredFile:
+        """Файл доступен только владеющей его сессии (UUID не считается авторизацией)."""
+        stored_file = self.get_file(file_id)
+        if not session_id or stored_file.session_id != session_id:
+            raise FileReadError("Файл не найден или недоступен в вашей сессии.")
+        return stored_file
 
     def read_dataframe(self, stored_file: StoredFile) -> pd.DataFrame:
         path = stored_file.path

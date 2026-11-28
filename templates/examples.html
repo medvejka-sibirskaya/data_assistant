@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block shell %}
+<section id="page-shell" class="page-stack">
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">Демонстрационные примеры</p>
+            <h1>Попробуйте на готовых примерах</h1>
+            <p class="subtle">
+                Реальные расчёты на синтетических файлах — без регистрации и без расхода демо-лимита.
+            </p>
+        </div>
+        <div class="head-actions">
+            <a class="ghost-btn" href="/">На главную</a>
+        </div>
+    </div>
+
+    <div class="examples-grid">
+        {% for example in examples %}
+            <article class="panel example-card">
+                <div class="card-heading">
+                    <h2>{{ example.title }}</h2>
+                    <p>{{ example.blurb }}</p>
+                </div>
+                <p class="example-task">{{ example.task }}</p>
+                <div class="artifact-card__actions">
+                    <a class="primary-btn" href="{{ example.detail_url }}">Открыть пример</a>
+                    <a class="secondary-btn" href="{{ example.download_url }}">Скачать исходный файл</a>
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+
+    <p class="privacy-note">
+        Демонстрационные результаты (статистика, выводы и графики) рассчитаны локальным движком
+        AI Data Assistant на этом же файле; с подпиской/внедрением ответы ассистента на ваши вопросы
+        генерирует модель по запросу.
+    </p>
+</section>
+{% endblock %}

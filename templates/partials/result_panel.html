@@ -14,9 +14,9 @@
                     <p>Базовый аналитический блок для текущего файла.</p>
                 </div>
                 <div class="stats-strip">
-                    <span>{{ analysis.summary.rows }} rows</span>
-                    <span>{{ analysis.summary.columns }} cols</span>
-                    <span>{{ analysis.summary.missing_cells }} missing</span>
+                    <span>{{ analysis.summary.rows }} строк</span>
+                    <span>{{ analysis.summary.columns }} колонок</span>
+                    <span>{{ analysis.summary.missing_cells }} пропусков</span>
                 </div>
 
                 {% if analysis.stats %}
@@ -25,7 +25,7 @@
                             <thead>
                                 <tr>
                                     {% for header in analysis.stats[0].keys() %}
-                                        <th>{{ header }}</th>
+                                        <th>{{ header|ru_stat_header }}</th>
                                     {% endfor %}
                                 </tr>
                             </thead>
@@ -46,7 +46,7 @@
 
                 {% if analysis.missing_summary %}
                     <div class="mini-table">
-                        <h3>NaN profile</h3>
+                        <h3>Профиль пропусков (NaN)</h3>
                         {% for item in analysis.missing_summary %}
                             <div class="mini-row">
                                 <span>{{ item.column }}</span>
@@ -109,16 +109,18 @@
                     {% for report in artifacts.reports %}
                         <a class="download-card" href="{{ report.download_url }}">
                             <strong>{{ report.name }}</strong>
-                            <span>DOCX report</span>
+                            <span>DOCX-отчёт</span>
                         </a>
                     {% endfor %}
                 {% else %}
                     <p class="muted-note">Отчет еще не сформирован.</p>
                 {% endif %}
+                {% if preview %}
                 <a class="download-card" href="{{ preview.storage_url }}">
                     <strong>{{ preview.file.original_name }}</strong>
                     <span>Исходный загруженный файл</span>
                 </a>
+                {% endif %}
             </div>
         </article>
     </div>
