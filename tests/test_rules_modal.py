@@ -246,7 +246,7 @@ def _is_disabled(html: str, tag: str, element_id: str) -> bool:
 
 
 def _assert_gate_markup(html: str) -> None:
-    assert "Я подключён к OpenAI" in html
+    assert "можно выбрать GPT (OpenAI) или Яндекс (YandexGPT)" in html
     for phrase in _RULES_PHRASES:
         assert phrase in html
     assert 'action="/rules/ack"' in html

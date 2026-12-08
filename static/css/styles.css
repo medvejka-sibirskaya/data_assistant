@@ -1504,3 +1504,13 @@ button,
         padding-right: 8rem;
     }
 }
+
+/* Compact chart previews; the linked PNG and report retain full resolution. */
+.message-preview-image--chart {
+    width: 100%;
+    max-height: clamp(180px, 30vh, 300px);
+    object-fit: contain;
+    object-position: center;
+    display: block;
+    background: #fbf6ef;
+}

@@ -26,7 +26,8 @@ def test_home_without_rules_ack_is_gate_no_chat_created(client):
     before = set(chats_dir.glob("*.json")) if chats_dir.exists() else set()
     resp = client.get("/")
     assert resp.status_code == 200
-    assert "Я подключён к OpenAI" in resp.text  # приветствие-сообщение
+    assert "можно выбрать GPT (OpenAI) или Яндекс (YandexGPT)" in resp.text
+    assert "таблицу, PDF, DOCX или изображение" in resp.text
     assert "Правила использования демонстрационного сервиса" in resp.text
     assert "Ознакомлен" in resp.text  # кнопка нативной формы POST /rules/ack
     assert 'action="/rules/ack"' in resp.text

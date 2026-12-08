@@ -10,6 +10,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import numpy as np
 import pandas as pd
 
@@ -316,14 +317,27 @@ class ChartService:
                     raise FileReadError("Для гистограммы нужен хотя бы один числовой столбец.")
                 selected_x = x_column or numeric_columns[0]
                 series = pd.to_numeric(dataframe[selected_x], errors="coerce").dropna()
+                series = series[np.isfinite(series)]
                 if series.empty:
                     raise FileReadError("Недостаточно числовых значений для гистограммы.")
-                bins = min(20, max(8, int(np.sqrt(len(series)))))
-                axis.hist(series, bins=bins, color=CHART_COLORS["fill"], edgecolor=CHART_COLORS["line"])
-                axis.set_title(f"Распределение «{_pretty_measure(selected_x)}»{period}")
-                axis.set_xlabel(selected_x)
-                axis.set_ylabel("Частота")
-                description = f"Распределение значений колонки «{selected_x}»."
+                bins = min(20, max(1, int(np.sqrt(len(series)))), series.nunique())
+                axis.hist(
+                    series,
+                    bins=bins,
+                    color=CHART_COLORS["fill"],
+                    edgecolor="#fbf6ef",
+                    linewidth=1.5,
+                    zorder=3,
+                )
+                measure_x = _pretty_measure(selected_x)
+                axis.set_title(f"Распределение «{measure_x}»{period}")
+                axis.set_xlabel(measure_x)
+                axis.set_ylabel("Число значений")
+                axis.set_ylim(bottom=0)
+                axis.yaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
+                description = (
+                    f"Столбики показывают, сколько значений «{measure_x}» попало в каждый диапазон."
+                )
             elif chart_type == "line":
                 if not numeric_columns:
                     raise FileReadError("Для линейного графика нужен хотя бы один числовой столбец.")

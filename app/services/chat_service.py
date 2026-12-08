@@ -50,6 +50,12 @@ from app.services.yandex_service import YandexAIService
 
 logger = logging.getLogger(__name__)
 
+CHAT_WELCOME_TEXT = (
+    "Я ИИ-ассистент по данным. Рядом с полем ввода можно выбрать GPT (OpenAI) или Яндекс (YandexGPT). "
+    "Отправьте сообщение, загрузите таблицу, PDF, DOCX или изображение. "
+    "Я могу проанализировать данные, построить график и сохранить отчёт. Для изображений выберите GPT."
+)
+
 
 class ChatNotFoundError(FileNotFoundError):
     """Raised when a chat transcript does not exist."""
@@ -103,11 +109,6 @@ class ChatService:
     def draft_conversation(self) -> dict[str, Any]:
         """Build a chat preview without creating a stored conversation."""
         created_at = _utc_now()
-        greeting = (
-            "Я подключён к OpenAI и работаю как AI-ассистент по данным. "
-            "Можно отправить обычный текст, загрузить таблицу, документ DOCX или изображение, "
-            "попросить анализ, график, отчёт или сохранить выводы в файл."
-        )
         return {
             "conversation_id": None,
             "session_id": None,
@@ -116,7 +117,7 @@ class ChatService:
             "updated_at": created_at,
             "active_file_id": None,
             "files": [],
-            "messages": [self._new_message("assistant", greeting)],
+            "messages": [self._new_message("assistant", CHAT_WELCOME_TEXT)],
         }
 
     def get_conversation(self, conversation_id: str) -> dict[str, Any]:
@@ -669,6 +670,7 @@ class ChatService:
             "page_title": "AI Data Assistant",
             "conversation": conversation,
             "messages": conversation.get("messages", []),
+            "welcome_text": CHAT_WELCOME_TEXT,
             "active_preview": active_preview,
             "files": files,
             "saved_artifacts": self._collect_saved_artifacts(conversation),

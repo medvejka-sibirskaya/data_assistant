@@ -37,7 +37,7 @@
                             <span class="message-time" data-utc="{{ message.created_at }}">{{ message.time_label }}</span>
                         </div>
 
-                        <div class="message-text">{% if rules_locked and loop.first %}Я подключён к OpenAI.{% else %}{{ message.text }}{% endif %}</div>
+                        <div class="message-text">{% if loop.first and message.role == 'assistant' and (rules_locked or message.text.startswith('Я подключён к OpenAI и работаю')) %}{{ welcome_text }}{% else %}{{ message.text }}{% endif %}</div>
 
                         {% if message.attachments %}
                             <div class="artifact-stack">
@@ -45,7 +45,7 @@
                                     <div class="artifact-card">
                                         <div>
                                             <strong>{{ attachment.title }}</strong>
-                                            <div class="artifact-card__name">{{ attachment.name }}</div>
+                                            {% if attachment.kind != "chart" %}<div class="artifact-card__name">{{ attachment.name }}</div>{% endif %}
                                             {% if attachment.description %}
                                                 <p>{{ attachment.description }}</p>
                                             {% endif %}
@@ -60,7 +60,7 @@
                                         </div>
                                     </div>
                                     {% if attachment.preview_url and attachment.kind == "chart" %}
-                                        <img class="message-preview-image" src="{{ attachment.preview_url }}" alt="{{ attachment.name }}" data-report-chart>
+                                        <img class="message-preview-image message-preview-image--chart" src="{{ attachment.preview_url }}" alt="{{ attachment.description or attachment.title }}" data-report-chart>
                                     {% endif %}
                                 {% endfor %}
                             </div>
