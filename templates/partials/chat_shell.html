@@ -45,7 +45,7 @@
                                     <div class="artifact-card">
                                         <div>
                                             <strong>{{ attachment.title }}</strong>
-                                            {% if attachment.kind != "chart" %}<div class="artifact-card__name">{{ attachment.name }}</div>{% endif %}
+                                            {% if attachment.kind != "chart" or attachment.display_name %}<div class="artifact-card__name">{{ attachment.display_name or attachment.name }}</div>{% endif %}
                                             {% if attachment.description %}
                                                 <p>{{ attachment.description }}</p>
                                             {% endif %}

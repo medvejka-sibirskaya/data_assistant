@@ -1514,3 +1514,10 @@ button,
     display: block;
     background: #fbf6ef;
 }
+
+/* Plots share the report card theme. */
+.chart-card { color: var(--ink); background: var(--panel-strong); border-color: var(--line); }
+.chart-card img { display: block; width: 100%; height: auto; background: var(--panel-strong); }
+.chart-card figcaption { gap: 0.75rem; align-items: start; flex-wrap: wrap; }
+.chart-card figcaption strong { line-height: 1.35; overflow-wrap: anywhere; }
+.message-preview-image--chart { background: var(--panel-strong); border-color: var(--line); }

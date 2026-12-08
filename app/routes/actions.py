@@ -174,6 +174,7 @@ async def download_artifact(request: Request, artifact_name: str):
     if not separator or not _FILE_ID_RE.fullmatch(owner_id):
         raise not_found
 
+    download_name = artifact_name
     try:
         if re.fullmatch(r"summary__[0-9]{14}\.md", suffix):
             from app.routes.pages import chat_service
@@ -181,13 +182,16 @@ async def download_artifact(request: Request, artifact_name: str):
             conversation = chat_service.get_conversation(owner_id)
             chat_service.ensure_session_owner(conversation, session_id)
         else:
-            file_service.get_file_for_session(session_id, owner_id)
+            table = re.match(r"pdf-([0-9]{1,2})__", suffix)
+            source_id = f"{owner_id}__pdf-{table.group(1)}" if table else owner_id
+            source_file = file_service.get_file_for_session(session_id, source_id)
+            _, download_name = file_service.artifact_display(source_file, artifact_name)
     except (FileReadError, ChatNotFoundError, ChatForbiddenError) as exc:
         raise not_found from exc
 
     return FileResponse(
         path=candidate,
-        filename=artifact_name,
+        filename=download_name,
         content_disposition_type="inline" if inline else "attachment",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )

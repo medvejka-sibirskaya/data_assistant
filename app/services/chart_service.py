@@ -21,19 +21,32 @@ from app.services.file_service import FileReadError, FileService, StoredFile
 
 logger = logging.getLogger(__name__)
 
-# Тёплая кремово-шоколадная палитра графиков (в тон интерфейсу, без холодных цветов).
+# Спокойная сине-серая палитра графиков.
+TABLE_CHART_BG = "#fbf6ef"
+TABLE_CHART_INK = "#2e1d12"
+TABLE_CHART_GRID = "#e4d7ca"
+TABLE_CHART_FILL = "#ad5759"
+TABLE_CHART_PEAK = "#7f2635"
+
+
+def _wine_bar_colors(values):
+    largest = max(values)
+    distinct_peak = len(values) > 1 and sum(value == largest for value in values) == 1
+    return [TABLE_CHART_PEAK if distinct_peak and value == largest else TABLE_CHART_FILL for value in values]
+
+
 CHART_COLORS = {
-    "fill": "#b8935a",       # охра — основной цвет заливки
-    "line": "#5c3a28",      # тёмный шоколад — линии/обводка
-    "copper": "#a8703e",    # медный
-    "bright": "#c96442",    # яркий акцент
-    "muted": "#8c7361",     # приглушённый
-    "tan": "#d9b48a",       # светлый беж
+    "fill": "#4f6d84",       # охра — основной цвет заливки
+    "line": "#304b61",      # тёмный шоколад — линии/обводка
+    "copper": "#657f92",    # медный
+    "bright": "#386b78",    # яркий акцент
+    "muted": "#8b9daa",     # приглушённый
+    "tan": "#b4c6d2",       # светлый беж
 }
 # Палитра для категориальных графиков (pie / multi-bar) — тёплая гармоника без зелёного.
 CATEGORY_PALETTE = [
-    "#5c3a28", "#a8703e", "#b8935a", "#c96442",
-    "#8c5a3a", "#d9b48a", "#96754a", "#7a5238",
+    "#304b61", "#657f92", "#4f6d84", "#386b78",
+    "#728397", "#567a89", "#8b9daa", "#50677c",
 ]
 
 
@@ -188,9 +201,9 @@ plt.rcParams.update(
     {
         "font.family": "DejaVu Sans",
         "font.size": 11,
-        "axes.edgecolor": "#8c7361",
-        "axes.labelcolor": "#3e2a1d",
-        "axes.titlecolor": "#3e2a1d",
+        "axes.edgecolor": "#8b9daa",
+        "axes.labelcolor": "#243545",
+        "axes.titlecolor": "#243545",
         "axes.titleweight": "bold",
         "axes.titlesize": 13,
         "axes.labelsize": 10,
@@ -199,13 +212,13 @@ plt.rcParams.update(
         "axes.spines.top": False,
         "axes.spines.right": False,
         "axes.grid": True,
-        "grid.color": (62 / 255, 42 / 255, 29 / 255, 0.07),
+        "grid.color": (51 / 255, 65 / 255, 85 / 255, 0.13),
         "grid.linestyle": "--",
         "grid.linewidth": 0.6,
-        "xtick.color": "#5c3a28",
-        "ytick.color": "#5c3a28",
-        "figure.facecolor": "#f5ede2",
-        "axes.facecolor": "#fbf6ef",
+        "xtick.color": "#304b61",
+        "ytick.color": "#304b61",
+        "figure.facecolor": "#ffffff",
+        "axes.facecolor": "#ffffff",
     }
 )
 
@@ -312,6 +325,16 @@ class ChartService:
             return measure.replace(" (₽)", "")
 
         with self._figure() as (figure, axis):
+            if chart_type in {"histogram", "bar"}:
+                figure.set_facecolor(TABLE_CHART_BG)
+                axis.set_facecolor(TABLE_CHART_BG)
+                axis.set_axisbelow(True)
+                axis.grid(True, axis="y", color=TABLE_CHART_GRID, linewidth=0.8)
+                axis.grid(False, axis="x")
+                axis.tick_params(colors=TABLE_CHART_INK)
+                axis.xaxis.label.set_color(TABLE_CHART_INK)
+                axis.yaxis.label.set_color(TABLE_CHART_INK)
+                axis.title.set_color(TABLE_CHART_INK)
             if chart_type == "histogram":
                 if not numeric_columns:
                     raise FileReadError("Для гистограммы нужен хотя бы один числовой столбец.")
@@ -321,19 +344,31 @@ class ChartService:
                 if series.empty:
                     raise FileReadError("Недостаточно числовых значений для гистограммы.")
                 bins = min(20, max(1, int(np.sqrt(len(series)))), series.nunique())
-                axis.hist(
-                    series,
-                    bins=bins,
-                    color=CHART_COLORS["fill"],
-                    edgecolor="#fbf6ef",
-                    linewidth=1.5,
-                    zorder=3,
+                frequency, edges = np.histogram(series, bins=bins)
+                widths = np.diff(edges)
+                centers = edges[:-1] + widths / 2
+                bars = axis.bar(
+                    centers, frequency, width=widths * 0.54,
+                    color=_wine_bar_colors(frequency), zorder=3,
                 )
+                if len(frequency) <= 8:
+                    axis.bar_label(bars, labels=[str(n) if n else "" for n in frequency],
+                                   padding=4, color=TABLE_CHART_INK, fontsize=9)
+                    if series.nunique() > 1 and np.all(series % 1 == 0):
+                        lows = np.ceil(edges[:-1])
+                        highs = np.ceil(edges[1:]) - 1
+                        highs[-1] = np.floor(edges[-1])
+                        labels = [f"{int(lo)}" if lo == hi else f"{int(lo)}–{int(hi)}"
+                                  for lo, hi in zip(lows, highs)]
+                        if max(map(len, labels)) <= 14:
+                            axis.set_xticks(centers, labels)
+                axis.set_xlim(edges[0], edges[-1])
                 measure_x = _pretty_measure(selected_x)
-                axis.set_title(f"Распределение «{measure_x}»{period}")
+                axis.grid(False, axis="x")
+                axis.set_title(f"Распределение «{measure_x}»{period}", loc="left", pad=9)
+                axis.set_ylim(0, max(1, int(frequency.max())) * 1.25)
                 axis.set_xlabel(measure_x)
                 axis.set_ylabel("Число значений")
-                axis.set_ylim(bottom=0)
                 axis.yaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
                 description = (
                     f"Столбики показывают, сколько значений «{measure_x}» попало в каждый диапазон."
@@ -392,7 +427,7 @@ class ChartService:
                             xytext=(0, 8),
                             ha="center",
                             fontsize=9,
-                            color="#3e2a1d",
+                            color="#243545",
                         )
                     line_top = float(plot_frame[selected_y].max()) * 1.15
                     if line_top > 0:
@@ -424,7 +459,7 @@ class ChartService:
                     autopct="%1.1f%%",
                     colors=CATEGORY_PALETTE[: len(grouped)],
                     startangle=90,
-                    wedgeprops={"edgecolor": "#fbf6ef", "linewidth": 1.2},
+                    wedgeprops={"edgecolor": "#ffffff", "linewidth": 1.2},
                 )
                 pie_measure = _pretty_measure(group_y)
                 if str(group_x).strip().lower() in _DIMENSION_PLURAL:
@@ -473,41 +508,41 @@ class ChartService:
                     # Семантика осознанно (контрольная GLM): денежные метрики СКЛАДЫВАЮТСЯ
                     # («Сумма/Выручка по категориям»), прочие — СРЕДНЕЕ с честным заголовком.
                     group_money = _moneyish(group_y)
-                    grouped = (
-                        dataframe[[group_x, group_y]]
-                        .copy()
-                        .dropna(subset=[group_x, group_y])
-                        .groupby(group_x, dropna=True)[group_y]
-                        .agg("sum" if group_money else "mean")
-                        .sort_values(ascending=False)
-                        .head(12)
+                    clean = dataframe[[group_x, group_y]].dropna(subset=[group_x, group_y])
+                    per_row = not clean[group_x].duplicated().any() and len(clean) <= 20
+                    grouped = clean.groupby(group_x, sort=False, dropna=True)[group_y].agg(
+                        "sum" if group_money else "mean"
                     )
+                    group_count = len(grouped)
+                    if not per_row:
+                        grouped = grouped.sort_values(ascending=False).head(12)
                     if grouped.empty:
                         raise FileReadError("Недостаточно данных для столбчатого графика.")
                     bars = axis.bar(
                         grouped.index.astype(str),
                         grouped.values,
-                        width=0.32,  # узкие столбцы с крупными зазорами (эталон владельца)
-                        edgecolor=CHART_COLORS["line"],
+                        width=0.76,
+                        color=_wine_bar_colors(grouped.values),
+                        zorder=3,
                     )
-                    # Палитра по категориям (раунд владельца).
-                    for index, patch in enumerate(bars.patches):
-                        patch.set_facecolor(CATEGORY_PALETTE[index % len(CATEGORY_PALETTE)])
-                    # Подписи значений над столбцами; доля от суммы — только у денег.
                     total = float(grouped.values.sum()) if grouped.values.sum() > 0 else 0.0
                     labels = [
                         _full_value_label(value, group_money)
                         + (f" ({value / total * 100:.1f}%)".replace(".", ",") if group_money and total > 0 else "")
                         for value in grouped.values
                     ]
-                    axis.bar_label(bars, labels=labels, padding=3, fontsize=9, color="#3e2a1d")
+                    axis.bar_label(bars, labels=labels, padding=3, fontsize=9, color=TABLE_CHART_INK)
                     bar_top = float(grouped.values.max()) * 1.18
                     if bar_top > 0:
                         axis.set_ylim(top=bar_top)  # 0/отрицательные не сплющиваем (контрольная GLM)
                     dimension_title = _DIMENSION_PLURAL.get(
                         str(group_x).strip().lower(), "по «" + str(group_x) + "»"
                     )
-                    if group_money:
+                    if per_row:
+                        axis.set_ylabel(ylabel_text)
+                        axis.set_title(f"{measure} по «{group_x}»{period}")
+                        description = f"Все {group_count} значений «{measure}» в порядке исходной таблицы."
+                    elif group_money:
                         axis.set_ylabel(ylabel_text)
                         axis.yaxis.set_major_formatter(plt.FuncFormatter(_axis_formatter))
                         bar_title = f"{_title_measure()} по «{group_x}»"
@@ -520,23 +555,45 @@ class ChartService:
                         if str(group_x).strip().lower() in _DIMENSION_PLURAL:
                             bar_title = f"Среднее {measure.lower()} по {dimension_title}"
                         description = f"Средние значения «{measure}» по категориям «{group_x}»{period}."
-                    axis.set_title(bar_title + period)
+                    if not per_row:
+                        axis.set_title(bar_title + period)
+                        if group_count > len(grouped):
+                            description += f" Показаны {len(grouped)} из {group_count} категорий."
                     # Скруглённые верхние углы — после установленных лимитов (эталон владельца).
                     _round_bar_tops(axis, bars)
                 else:
                     counts = dataframe[selected_x].astype(str).value_counts().head(12)
-                    axis.bar(counts.index, counts.values, color=CHART_COLORS["fill"], edgecolor=CHART_COLORS["line"])
+                    bars = axis.bar(counts.index, counts.values, width=0.76,
+                                    color=_wine_bar_colors(counts.values), zorder=3)
+                    axis.bar_label(bars, padding=3, fontsize=9, color=TABLE_CHART_INK)
+                    axis.set_ylim(0, max(counts.values) * 1.2)
                     axis.set_ylabel("Количество")
                     axis.set_title(f"Частоты по «{selected_x}»{period}")
                     axis.yaxis.set_major_formatter(plt.FuncFormatter(_axis_formatter))
                     description = f"Частоты по колонке «{selected_x}»{period}."
                 axis.tick_params(axis="x", rotation=30)
 
-            figure.tight_layout()
+            if chart_type in {"histogram", "bar"}:
+                for side in ("left", "bottom"):
+                    axis.spines[side].set_color("#c6af9d")
+                for location in ("left", "center"):
+                    title = axis.get_title(loc=location)
+                    if title:
+                        axis.set_title(title, loc=location, pad=9, color=TABLE_CHART_INK)
+
+            source = self.file_service.source_caption(stored_file)
+            figure.suptitle(
+                source, x=0.055, y=0.985, ha="left", fontsize=11,
+                color=TABLE_CHART_INK if chart_type in {"histogram", "bar"} else "#526778",
+            )
+            figure.tight_layout(rect=(0, 0, 1, 0.93))
             figure.savefig(output_path, bbox_inches="tight")
 
+        title, download_name = self.file_service.artifact_display(stored_file, file_name)
         return {
             "title": RU_CHART[chart_type].capitalize(),
+            "display_name": title,
+            "download_name": download_name,
             "description": description,
             "file_name": file_name,
             "relative_path": f"outputs/{file_name}",
@@ -580,11 +637,16 @@ class ChartService:
                 axis.set_ylabel("Средняя яркость")
                 description = "Средняя яркость по горизонтальной оси изображения."
 
-            figure.tight_layout()
+            source = self.file_service.source_caption(stored_file)
+            figure.suptitle(source, x=0.055, y=0.985, ha="left", fontsize=11, color="#526778")
+            figure.tight_layout(rect=(0, 0, 1, 0.93))
             figure.savefig(output_path, bbox_inches="tight")
 
+        title, download_name = self.file_service.artifact_display(stored_file, file_name)
         return {
             "title": RU_CHART[chart_type].capitalize(),
+            "display_name": title,
+            "download_name": download_name,
             "description": description,
             "file_name": file_name,
             "relative_path": f"outputs/{file_name}",

@@ -1063,7 +1063,8 @@ class ChatService:
         return {
             "title": artifact.get("title", artifact.get("file_name", "Файл")),
             "kind": kind,
-            "name": artifact["file_name"],
+            "name": artifact.get("display_name", artifact["file_name"]),
+            "display_name": artifact.get("display_name"),
             "description": artifact.get("description", ""),
             "storage_url": artifact.get("storage_url"),
             "download_url": artifact.get("download_url"),

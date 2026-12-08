@@ -17,6 +17,7 @@ from fastapi import UploadFile
 from PIL import Image, UnidentifiedImageError
 
 from app.core.config import Settings, get_settings
+from app.core.view_format import RU_CHART
 from app.services.pdf_table_service import PDFTableError, extract_pdf_page
 
 try:  # python-docx может быть не установлен — тогда читаем только таблицы/изображения.
@@ -448,15 +449,41 @@ class FileService:
         unique_ratio = non_null.nunique(dropna=True) / max(len(non_null), 1)
         return "categorical" if unique_ratio < 0.5 else "text"
 
+    @staticmethod
+    def source_caption(stored_file: StoredFile) -> str:
+        """Human-readable source; the actual storage key and ACL stay unchanged."""
+        source = Path(stored_file.original_name).stem
+        source = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", source).strip(" .")[:90] or "Документ"
+        if getattr(stored_file, "pdf_table", None) is not None:
+            source += f" · Таблица {stored_file.pdf_table.get('number', 1)}"
+        return source
+
+    def artifact_display(self, stored_file: StoredFile, artifact_name: str) -> tuple[str, str]:
+        suffix = Path(artifact_name).suffix.lower()
+        chart_type = artifact_name.split("__")[-2] if "__" in artifact_name else ""
+        if suffix == ".png":
+            label = RU_CHART.get(chart_type, "график").capitalize()
+        else:
+            label = {".docx": "Отчёт", ".pdf": "Отчёт", ".md": "Выводы"}.get(suffix, "Результат")
+        title = f"{self.source_caption(stored_file)} · {label}"
+        return title, title + suffix
+
     def get_output_artifacts(self, file_id: str) -> dict[str, list[dict[str, str]]]:
         charts: list[dict[str, str]] = []
         reports: list[dict[str, str]] = []
+        try:
+            source_file = self.get_file(file_id)
+        except FileReadError:
+            source_file = None
 
         for artifact in sorted(self.settings.output_dir.glob(f"{file_id}__*"), reverse=True):
             if artifact.name[len(file_id) + 2:].startswith("pdf-"):
                 continue
+            title, download_name = self.artifact_display(source_file, artifact.name) if source_file else ("Результат", artifact.name)
             record = {
                 "name": artifact.name,
+                "display_name": title,
+                "download_name": download_name,
                 "file_name": artifact.name,
                 "storage_url": f"/storage/outputs/{artifact.name}",
                 "download_url": f"/download/{artifact.name}",
