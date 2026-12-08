@@ -13,6 +13,8 @@ MAINTENANCE_GATE=1 (прод закрыт турникетом) или APP_DEBUG
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import os
 import threading
@@ -21,7 +23,7 @@ from typing import Any
 from fastapi import HTTPException, Request, status
 
 from app.core.session_service import get_client_ip, require_session
-from app.core.visitor import visitor_id_for_ip
+from app.core.visitor import visitor_id_for_ip, visitor_secret
 
 logger = logging.getLogger(__name__)
 
@@ -180,11 +182,24 @@ def warn_fail_closed_at_startup() -> None:
         )
 
 
+def _admin_visitor_id() -> str:
+    # A server-generated visitor in a separate namespace from normalized IPs.
+    return hmac.new(
+        visitor_secret().encode("utf-8"), b"data-assistant:authenticated-owner", hashlib.sha256
+    ).hexdigest()[:32]
+
+
 def get_visitor(request: Request) -> str | None:
     """visitor_id = HMAC(client_ip); None при fail-closed (ревью DS #2: без
     DEMO_VISITOR_SECRET при открытом проде) или неразбираемом IP."""
     if not visitor_gate_ok():
         return None
+    if "admin_session" in getattr(request, "cookies", {}):
+        # Late import avoids a dependency cycle; reuse the real admin-cookie validator.
+        from app.routes.admin import is_admin
+
+        if is_admin(request):
+            return _admin_visitor_id()
     try:
         return visitor_id_for_ip(get_client_ip(request))
     except ValueError:
@@ -193,11 +208,15 @@ def get_visitor(request: Request) -> str | None:
 
 
 def is_demo_owner(visitor_id: str | None) -> bool:
+    if not visitor_id:
+        return False
+    if hmac.compare_digest(visitor_id, _admin_visitor_id()):
+        return True
     owner_ip = os.getenv("DEMO_OWNER_IP", "").strip()
-    if not owner_ip or not visitor_id:
+    if not owner_ip:
         return False
     try:
-        return visitor_id == visitor_id_for_ip(owner_ip)
+        return hmac.compare_digest(visitor_id, visitor_id_for_ip(owner_ip))
     except ValueError:
         return False
 
