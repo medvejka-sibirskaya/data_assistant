@@ -1,0 +1,38 @@
+
+/* PDF uses the current report data, with the same warm palette as the web view. */
+.model-picker { display: inline-flex; gap: 5px; align-items: center; }
+.model-picker label { position: relative; cursor: pointer; }
+.model-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.model-picker-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid #b6a998; border-radius: 11px; color: #425f49; background: #fffaf1; }
+.model-picker-icon--ya { color: #a3372b; font: 700 22px Arial, sans-serif; }
+.model-picker input:checked + .model-picker-icon { box-shadow: inset 0 0 0 2px #664631; border-color: #664631; background: #efe2cd; }
+.model-picker input:focus-visible + .model-picker-icon, .model-picker label:hover .model-picker-icon { outline: 2px solid #96754a; outline-offset: 2px; }
+.model-picker input:disabled + .model-picker-icon { opacity: .5; cursor: not-allowed; }
+.pdf-source-control[hidden] { display: none; }
+.pdf-source-control { display: inline-flex; align-items: center; gap: .45rem; }
+.pdf-source-control input { width: 5rem; }
+.pdf-download-controls { margin-top: .8rem; display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
+.pdf-download-controls .pdf-is-busy::before {
+  content: ""; display: inline-block; width: .8rem; height: .8rem; margin-right: .45rem;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: pdf-report-spin .75s linear infinite;
+}
+@keyframes pdf-report-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pdf-download-controls .pdf-is-busy::before { animation: none; } }
+.pdf-report-offscreen { position: absolute; left: -12000px; top: 0; width: 720px; }
+.download-report {
+  box-sizing: border-box; width: 100%; padding: 12px; background: #fffcf5; color: #382c24;
+  font: 13px/1.4 Arial, sans-serif; overflow-wrap: anywhere;
+}
+.download-report .report-heading { padding: 14px; background: #efe3ce; border-left: 5px solid #966940; }
+.download-report h1, .download-report h2 { margin: 0 0 8px; color: #4c2e20; }
+.download-report h1 { font-size: 26px; }
+.download-report h2 { font-size: 17px; }
+.download-report p { margin: 6px 0; }
+.download-report .report-section { margin: 13px 0; padding: 9px 12px; border: 1px solid #e2d1b9; border-radius: 8px; }
+.download-report table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+.download-report th, .download-report td { padding: 4px 5px; border: 1px solid #ddd0bd; text-align: left; vertical-align: top; }
+.download-report th { background: #eee0cb; }
+.download-report figure { margin: 8px 0; }
+.download-report img.report-chart { display: block; max-width: 100%; max-height: 410px; object-fit: contain; }
+.download-report .report-ai-text { white-space: pre-wrap; }

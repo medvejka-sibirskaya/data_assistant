@@ -17,6 +17,8 @@ async def send_message(
     conversation_id: str,
     message_text: str = Form(default=""),
     data_file: UploadFile | None = File(default=None),
+    pdf_page: str = Form(default=""),
+    model_provider: str = Form(default="openai"),
 ):
     # 27.11 (решение владельца): без серверно подтверждённых правил сообщения
     # не обрабатываются — отказ с памяткой в чате.
@@ -31,7 +33,7 @@ async def send_message(
     try:
         conversation = await chat_service.process_turn(
             conversation_id, message_text, data_file, session_id=session_id, visitor_id=visitor_id,
-            analytics_goals=goals,
+            analytics_goals=goals, pdf_page=pdf_page, model_provider=model_provider,
         )
     except ChatNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Чат не найден.") from exc

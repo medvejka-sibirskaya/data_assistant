@@ -28,13 +28,21 @@
             </div>
 
             {% if preview.kind == "table" %}
+                {% if preview.pdf_table_choices|length > 1 %}
+                    <nav class="head-actions" aria-label="Таблицы на странице PDF">
+                        {% for entry in preview.pdf_table_choices %}
+                            <a href="/preview/{{ entry.id }}" class="ghost-btn"{% if entry.id == preview.file.file_id %} aria-current="page"{% endif %}>Таблица {{ entry.number }}: {{ entry.columns|join(", ") }}</a>
+                        {% endfor %}
+                    </nav>
+                {% endif %}
+                {% for warning in preview.pdf_warnings or [] %}<p class="alert alert-error">{{ warning }}</p>{% endfor %}
                 <div class="stats-strip">
                     <span>{{ preview.row_count }} строк</span>
                     <span>{{ preview.column_count }} колонок</span>
                     <span>{{ preview.numeric_columns|length }} числовых</span>
                 </div>
                 <div class="table-wrap">
-                    <table>
+                    <table data-report-display-table>
                         <thead>
                             <tr>
                                 {% for header in preview.table_headers %}
@@ -54,6 +62,13 @@
                     </table>
                 </div>
 
+                {% if preview.pdf_source_page %}
+                    <nav class="head-actions" aria-label="Страницы строк таблицы">
+                        {% if preview.table_page > 1 %}<a class="ghost-btn" href="/preview/{{ preview.file.file_id }}?table_page={{ preview.table_page - 1 }}">Назад</a>{% endif %}
+                        <span>Строки: страница {{ preview.table_page }} из {{ preview.table_page_count }} · Исходный PDF: стр. {{ preview.pdf_source_page }}</span>
+                        {% if preview.table_page < preview.table_page_count %}<a class="ghost-btn" href="/preview/{{ preview.file.file_id }}?table_page={{ preview.table_page + 1 }}">Далее</a>{% endif %}
+                    </nav>
+                {% endif %}
                 <div class="profile-grid">
                     {% for column in preview.columns %}
                         <div class="profile-card">

@@ -308,7 +308,7 @@ def _kpi_prodazhi(frame: pd.DataFrame) -> dict:
 def _kpi_rashody(frame: pd.DataFrame) -> dict:
     """KPI по расходам: полугодие, структура, темп роста."""
     total = int(frame["Сумма_₽"].sum())
-    by_month = frame.groupby("Месяц")["Сумма_₽"].sum().sort_values(ascending=True)
+    by_month = frame.groupby("Месяц")["Сумма_₽"].sum().sort_index()
     growth = (by_month.iloc[-1] - by_month.iloc[0]) / by_month.iloc[0] * 100
     by_article = frame.groupby("Статья")["Сумма_₽"].sum().sort_values(ascending=False)
     leader = by_article.index[0]

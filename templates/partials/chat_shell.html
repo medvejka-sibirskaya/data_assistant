@@ -24,7 +24,7 @@
 
         <div id="chat-thread" class="chat-thread">
             {% for message in messages %}
-                <article class="message message--{{ message.role }}">
+                <article class="message message--{{ message.role }}" data-pdf-report-scope>
                     <div class="message__avatar">
                         {% if message.role == "assistant" %}AI{% else %}Вы{% endif %}
                     </div>
@@ -33,6 +33,7 @@
                             <strong>
                                 {% if message.role == "assistant" %}Data Assistant{% else %}Вы{% endif %}
                             </strong>
+                            {% if message.model_provider_label %}<span class="message-time">{{ message.model_provider_label }}</span>{% endif %}
                             <span class="message-time" data-utc="{{ message.created_at }}">{{ message.time_label }}</span>
                         </div>
 
@@ -59,7 +60,7 @@
                                         </div>
                                     </div>
                                     {% if attachment.preview_url and attachment.kind == "chart" %}
-                                        <img class="message-preview-image" src="{{ attachment.preview_url }}" alt="{{ attachment.name }}">
+                                        <img class="message-preview-image" src="{{ attachment.preview_url }}" alt="{{ attachment.name }}" data-report-chart>
                                     {% endif %}
                                 {% endfor %}
                             </div>
@@ -93,6 +94,12 @@
                                             </tbody>
                                         </table>
                                     </div>
+                                    {% if message.preview.full_table_url %}
+                                        <a href="{{ message.preview.full_table_url }}" class="ghost-btn">Таблица, метрики и графики · PDF стр. {{ message.preview.pdf_source_page }}{% if message.preview.pdf_table_total|default(1) > 1 %}, таблица {{ message.preview.pdf_table_number }}{% endif %}</a>
+                                        {% if message.preview.pdf_table_total|default(1) > 1 and conversation.conversation_id and not rules_locked %}
+                                            <button class="ghost-btn" type="button" hx-post="/chat/{{ conversation.conversation_id }}/activate/{{ message.preview.pdf_view_id }}" hx-target="#page-shell" hx-swap="outerHTML">Спросить ИИ об этой таблице</button>
+                                        {% endif %}
+                                    {% endif %}
                                 {% elif message.preview.kind == "document" %}
                                     <div class="preview-meta">
                                         {% for item in message.preview.meta %}
@@ -154,6 +161,11 @@
                                         </table>
                                     </div>
                                 {% endif %}
+                                {% if message.preview and message.preview.kind == "table" and not message.pdf_charts_on_preview %}
+                                    {% with pdf_name=message.preview.report_name|default("Таблица", true), pdf_description="Анализ показанного фрагмента таблицы из чата.", pdf_headers=message.preview.headers, pdf_rows=message.preview.rows, pdf_analysis=message.analysis, pdf_ai_text=message.text if not message.local_pdf_import else none, pdf_provider=message.model_provider_label %}
+                                        {% include "partials/pdf_report.html" %}
+                                    {% endwith %}
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>
@@ -205,11 +217,24 @@
                         name="data_file"
                         type="file"
                         {% if rules_locked %}disabled{% endif %}
-                        accept=".csv,.xlsx,.json,.docx,.png,.jpg,.jpeg,.bmp,.gif,.webp"
+                        accept=".csv,.xlsx,.json,.docx,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp"
                     >
                     <span>Файл или изображение</span>
                 </label>
 
+                <label class="pdf-source-control" data-pdf-source-page hidden>
+                    Страница PDF <input name="pdf_page" type="number" min="1" max="1000" value="1" aria-label="Страница PDF" {% if rules_locked %}disabled{% endif %}>
+                </label>
+                <div class="model-picker" role="group" aria-label="Возможность выбора нейросети" title="Возможность выбора нейросети">
+                    <label title="Возможность выбора нейросети — GPT">
+                        <input type="radio" name="model_provider" value="openai" aria-label="GPT от OpenAI" {% if model_provider != "yandex" %}checked{% endif %} {% if rules_locked %}disabled{% endif %}>
+                        <span class="model-picker-icon" aria-hidden="true"><svg viewBox="0 0 32 32" width="26" height="26" fill="none"><path d="M4 7h24v15H12l-5 4v-4H4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><text x="16" y="17.5" text-anchor="middle" fill="currentColor" font-size="9" font-weight="700">GPT</text></svg></span>
+                    </label>
+                    <label title="Возможность выбора нейросети — Яндекс">
+                        <input type="radio" name="model_provider" value="yandex" aria-label="Яндекс" {% if model_provider == "yandex" %}checked{% endif %} {% if rules_locked %}disabled{% endif %}>
+                        <span class="model-picker-icon model-picker-icon--ya" aria-hidden="true">Я</span>
+                    </label>
+                </div>
                 <div id="selected-file-pill" class="selected-file-pill" hidden></div>
 
                 <div class="composer__actions">
@@ -262,8 +287,17 @@
 
             <div class="help-block">
                 <h3>Форматы файлов</h3>
-                <p class="help-note">Таблицы: CSV, XLSX, JSON. Документы: DOCX. Изображения: PNG, JPG, BMP, GIF, WEBP.</p>
+                <p class="help-note">Таблицы: CSV, XLSX, JSON. Документы: DOCX. Таблицы из PDF с текстовым слоем. Изображения: PNG, JPG, BMP, GIF, WEBP.</p>
                 <p class="help-note"><strong>Старые .doc</strong> не поддерживаются — откройте файл в Word или LibreOffice и сохраните как .docx.</p>
+                <p class="help-note"><strong>Как загрузить таблицы из PDF</strong></p>
+                <ol>
+                    <li>Нажмите «Файл или изображение» и выберите PDF.</li>
+                    <li>Если нужные таблицы не на первой странице, в поле «Страница PDF» укажите нужный номер. Затем нажмите «Отправить».</li>
+                    <li>Ассистент найдёт таблицы на выбранной странице и рассчитает метрики для каждой отдельно. Первую строку каждой таблицы использует как заголовки столбцов. Нажмите «Таблица, метрики и графики», чтобы открыть полный просмотр и листать строки кнопками «Назад» и «Далее».</li>
+                </ol>
+                <p class="help-note">Сканы без текстового слоя и PDF с паролем не поддерживаются. Если таблица не нашлась, проверьте номер страницы или загрузите XLSX.</p>
+                <p class="help-note"><strong>Как скачать отчёт в PDF</strong></p>
+                <p class="help-note">После анализа нажмите «Скачать PDF». В отчёт попадут строки, показанные сейчас, метрики, готовые графики и комментарий ИИ, если он есть. Если нужны строки с другой страницы таблицы, сначала перелистните её. Файл готовится в браузере без нового запроса к ИИ. Ищите его в загрузках браузера, а не в «Сохранённых артефактах».</p>
             </div>
 
             <div class="help-block">

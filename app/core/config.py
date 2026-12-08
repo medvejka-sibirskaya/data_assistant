@@ -72,6 +72,11 @@ class Settings:
     proxyapi_price_output_per_1k: float
     proxyapi_price_currency: str
     analytics_retention_days: int
+    yandex_api_key: str | None = None
+    yandex_folder_id: str | None = None
+    yandex_model: str = "yandexgpt/latest"
+    yandex_price_input_per_1k: float | None = None
+    yandex_price_output_per_1k: float | None = None
 
 @lru_cache
 def get_settings() -> Settings:
@@ -121,4 +126,9 @@ def get_settings() -> Settings:
         # посреди живого месяца (нарушение «очистка не восстанавливает лимиты»).
         # 0 = ретеншн выключен; budget_counters не трогаются при любом значении.
         analytics_retention_days=int(os.getenv("ANALYTICS_RETENTION_DAYS", "90")),
+        yandex_api_key=(os.getenv("YANDEX_API_KEY") or "").strip() or None,
+        yandex_folder_id=(os.getenv("YANDEX_FOLDER_ID") or "").strip() or None,
+        yandex_model=(os.getenv("YANDEX_MODEL") or "").strip() or "yandexgpt/latest",
+        yandex_price_input_per_1k=(float(os.environ["YANDEX_PRICE_INPUT_PER_1K"]) if os.getenv("YANDEX_PRICE_INPUT_PER_1K") else None),
+        yandex_price_output_per_1k=(float(os.environ["YANDEX_PRICE_OUTPUT_PER_1K"]) if os.getenv("YANDEX_PRICE_OUTPUT_PER_1K") else None),
     )

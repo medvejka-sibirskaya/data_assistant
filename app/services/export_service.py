@@ -67,7 +67,9 @@ class ExportService:
             for message in transcript:
                 role = str(message.get("role", "assistant")).capitalize()
                 text = str(message.get("text", "")).strip() or "(empty)"
-                lines.append(f"### {role}")
+                labels = {"User": "Пользователь", "Assistant": "Ассистент"}
+                speaker = message.get("model_provider_label") or labels.get(role, role)
+                lines.append(f"### {speaker}")
                 lines.append("")
                 lines.append(text)
                 lines.append("")

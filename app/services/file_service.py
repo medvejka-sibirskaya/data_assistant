@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import mimetypes
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from fastapi import UploadFile
 from PIL import Image, UnidentifiedImageError
 
 from app.core.config import Settings, get_settings
+from app.services.pdf_table_service import PDFTableError, extract_pdf_page
 
 try:  # python-docx может быть не установлен — тогда читаем только таблицы/изображения.
     from docx import Document
@@ -51,6 +53,7 @@ SUPPORTED_EXTENSIONS = {
     ".xlsx": "table",
     ".json": "table",
     ".docx": "document",
+    ".pdf": "table",
     ".png": "image",
     ".jpg": "image",
     ".jpeg": "image",
@@ -81,6 +84,9 @@ class StoredFile:
     absolute_path: str
     relative_path: str
     session_id: str | None = None
+    pdf_table: dict[str, Any] | None = None
+    pdf_extra_tables: list[dict[str, Any]] | None = None
+    pdf_warnings: list[str] | None = None
 
     @property
     def path(self) -> Path:
@@ -95,7 +101,9 @@ class FileService:
         self.settings.upload_dir.mkdir(parents=True, exist_ok=True)
         self.settings.output_dir.mkdir(parents=True, exist_ok=True)
 
-    async def save_upload(self, upload: UploadFile, session_id: str | None = None) -> StoredFile:
+    async def save_upload(
+        self, upload: UploadFile, session_id: str | None = None, *, pdf_page: str = ""
+    ) -> StoredFile:
         self.ensure_storage()
 
         original_name = upload.filename or "upload"
@@ -113,7 +121,7 @@ class FileService:
                     "(Файл → Сохранить как → Книга Excel), затем загрузите снова."
                 )
             raise UnsupportedFileError(
-                "Поддерживаются CSV, Excel (.xlsx), JSON, документы DOCX и изображения PNG/JPG/JPEG/BMP/GIF/WEBP."
+                "Поддерживаются CSV, Excel (.xlsx), JSON, PDF с таблицей, документы DOCX и изображения PNG/JPG/JPEG/BMP/GIF/WEBP."
             )
 
         file_id = uuid4().hex
@@ -141,7 +149,22 @@ class FileService:
             destination.unlink(missing_ok=True)
             raise EmptyFileError("Файл пустой. Загрузите файл с данными.")
 
-        self._verify_content(destination, kind)
+        pdf_table = None
+        pdf_extra_tables = None
+        pdf_warnings = None
+        if extension == ".pdf":
+            try:
+                extracted = await asyncio.to_thread(extract_pdf_page, destination, pdf_page)
+                pdf_table, *pdf_extra_tables = extracted["tables"]
+                pdf_warnings = extracted["warnings"]
+            except PDFTableError as exc:
+                destination.unlink(missing_ok=True)
+                raise FileReadError(str(exc)) from None
+            except (Exception, asyncio.CancelledError):
+                destination.unlink(missing_ok=True)
+                raise
+        else:
+            self._verify_content(destination, kind)
 
         content_type = upload.content_type or mimetypes.guess_type(destination.name)[0] or "application/octet-stream"
         stored_file = StoredFile(
@@ -156,6 +179,9 @@ class FileService:
             absolute_path=str(destination),
             relative_path=f"uploads/{saved_name}",
             session_id=session_id,
+            pdf_table=pdf_table,
+            pdf_extra_tables=pdf_extra_tables or None,
+            pdf_warnings=pdf_warnings or None,
         )
         self._write_metadata(stored_file)
         logger.info("Saved upload %s (%s)", stored_file.file_id, stored_file.original_name)
@@ -224,10 +250,28 @@ class FileService:
         pd.read_csv(path, nrows=5, encoding="utf-8-sig")
 
     def get_file(self, file_id: str) -> StoredFile:
+        parent, sep, table_number = file_id.partition("__pdf-")
+        if sep:
+            if len(parent) != 32 or any(c not in "0123456789abcdef" for c in parent) or not table_number.isascii() or not table_number.isdigit() or len(table_number) > 2:
+                raise FileReadError("Таблица не найдена.")
+            stored_file = self.get_file(parent)
+            for view in self.pdf_table_views(stored_file):
+                if view.file_id == file_id:
+                    return view
+            raise FileReadError("Таблица не найдена.")
         metadata_path = self.settings.upload_dir / f"{file_id}.json"
         if not metadata_path.exists():
             raise FileReadError("Файл не найден или срок хранения истек.")
         return StoredFile(**json.loads(metadata_path.read_text(encoding="utf-8")))
+
+    def pdf_table_views(self, stored_file: StoredFile) -> list[StoredFile]:
+        """Separate datasets and artifacts, but only one uploaded file and quota slot."""
+        parent_id = stored_file.file_id.split("__pdf-", 1)[0]
+        root = self.get_file(parent_id) if parent_id != stored_file.file_id else stored_file
+        return [root] + [
+            replace(root, file_id=f"{root.file_id}__pdf-{table['number']}", pdf_table=table)
+            for table in (root.pdf_extra_tables or [])
+        ]
 
     def get_file_for_session(self, session_id: str | None, file_id: str) -> StoredFile:
         """Файл доступен только владеющей его сессии (UUID не считается авторизацией)."""
@@ -243,6 +287,8 @@ class FileService:
                 dataframe = pd.read_csv(path, low_memory=False)
             elif stored_file.extension in {".xlsx", ".xls"}:
                 dataframe = pd.read_excel(path)
+            elif stored_file.extension == ".pdf" and stored_file.pdf_table is not None:
+                dataframe = pd.DataFrame(stored_file.pdf_table["rows"], columns=stored_file.pdf_table["columns"])
             elif stored_file.extension == ".json":
                 dataframe = self._read_json(path)
             else:
@@ -286,7 +332,7 @@ class FileService:
             raise EmptyFileError("Документ не содержит текста или таблиц для анализа.")
         return {"paragraphs": paragraphs, "tables": tables}
 
-    def build_preview_context(self, stored_file: StoredFile, rows: int = 15) -> dict[str, Any]:
+    def build_preview_context(self, stored_file: StoredFile, rows: int = 15, *, table_page: int = 1) -> dict[str, Any]:
         base_context: dict[str, Any] = {
             "file": stored_file,
             "file_size_kb": round(stored_file.size_bytes / 1024, 2),
@@ -296,7 +342,9 @@ class FileService:
         if stored_file.kind == "table":
             dataframe = self.read_dataframe(stored_file)
             columns = self.describe_columns(dataframe)
-            preview = dataframe.head(rows)
+            page_count = max(1, (len(dataframe) + rows - 1) // rows)
+            page = max(1, min(table_page, page_count)) if stored_file.pdf_table else 1
+            preview = dataframe.iloc[(page - 1) * rows:page * rows]
             table_rows = [
                 [self.format_value(value) for value in row]
                 for row in preview.itertuples(index=False, name=None)
@@ -312,6 +360,14 @@ class FileService:
                 "columns": columns,
                 "table_headers": all_columns,
                 "table_rows": table_rows,
+                **({"pdf_source_page": stored_file.pdf_table["page"], "table_page": page,
+                    "table_page_count": page_count,
+                    "pdf_table_number": stored_file.pdf_table.get("number", 1),
+                    "pdf_warnings": stored_file.pdf_warnings,
+                    "pdf_table_choices": [
+                        {"id": view.file_id, "number": view.pdf_table.get("number", 1), "columns": view.pdf_table["columns"][:3]}
+                        for view in self.pdf_table_views(stored_file)
+                    ]} if stored_file.pdf_table else {}),
                 "numeric_columns": numeric_columns,
                 "dimension_columns": dimension_columns or all_columns,
                 "recommended_x": (dimension_columns or all_columns or [""])[0],
@@ -397,6 +453,8 @@ class FileService:
         reports: list[dict[str, str]] = []
 
         for artifact in sorted(self.settings.output_dir.glob(f"{file_id}__*"), reverse=True):
+            if artifact.name[len(file_id) + 2:].startswith("pdf-"):
+                continue
             record = {
                 "name": artifact.name,
                 "file_name": artifact.name,
@@ -425,8 +483,12 @@ class FileService:
 
     def _write_metadata(self, stored_file: StoredFile) -> None:
         metadata_path = self.settings.upload_dir / f"{stored_file.file_id}.json"
+        payload = asdict(stored_file)
+        for key in ("pdf_table", "pdf_extra_tables", "pdf_warnings"):
+            if payload.get(key) is None:
+                payload.pop(key)
         metadata_path.write_text(
-            json.dumps(asdict(stored_file), ensure_ascii=False, indent=2),
+            json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
 

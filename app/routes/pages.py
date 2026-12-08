@@ -233,8 +233,20 @@ async def chat_page(request: Request, conversation_id: str):
     return render_page(request, "chat.html", "partials/chat_shell.html", chat_context)
 
 
+async def pdf_preview_analysis(stored_file):
+    """Use the existing table engine and reuse generated charts on pagination."""
+    from starlette.concurrency import run_in_threadpool
+
+    analysis = await run_in_threadpool(analysis_service.analyze, stored_file)
+    artifacts = file_service.get_output_artifacts(stored_file.file_id)
+    if analysis["summary"]["numeric_columns"] and not artifacts["charts"]:
+        await run_in_threadpool(chart_service.generate_default_charts, stored_file)
+        artifacts = file_service.get_output_artifacts(stored_file.file_id)
+    return analysis, artifacts
+
+
 @router.get("/preview/{file_id}")
-async def preview_page(request: Request, file_id: str):
+async def preview_page(request: Request, file_id: str, table_page: int = 1):
     session_id = require_live_session(request)
     try:
         stored_file = file_service.get_file_for_session(session_id, file_id)
@@ -242,8 +254,11 @@ async def preview_page(request: Request, file_id: str):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Файл не найден."
         ) from exc
-    preview_context = file_service.build_preview_context(stored_file)
+    preview_context = file_service.build_preview_context(stored_file, table_page=table_page)
     artifacts = file_service.get_output_artifacts(file_id)
+    analysis = None
+    if stored_file.extension == ".pdf":
+        analysis, artifacts = await pdf_preview_analysis(stored_file)
     return render_page(
         request,
         "preview.html",
@@ -255,7 +270,7 @@ async def preview_page(request: Request, file_id: str):
             "session_page": True,
             "preview": preview_context,
             "artifacts": artifacts,
-            "analysis": None,
+            "analysis": analysis,
             "error_message": None,
             "success_message": "Файл загружен. Можно запускать анализ и строить графики.",
         },

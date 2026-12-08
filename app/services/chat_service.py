@@ -46,6 +46,8 @@ from app.services.file_service import FileService, FileServiceError, StoredFile
 from app.services.report_service import ReportService
 
 
+from app.services.yandex_service import YandexAIService
+
 logger = logging.getLogger(__name__)
 
 
@@ -138,9 +140,15 @@ class ChatService:
         session_id: str | None = None,
         visitor_id: str | None = None,
         analytics_goals: list[str] | None = None,
+        pdf_page: str = "",
+        model_provider: str = "openai",
     ) -> dict[str, Any]:
         conversation = self.get_conversation(conversation_id)
         self.ensure_session_owner(conversation, session_id)
+        if model_provider not in {"openai", "yandex"}:
+            conversation["messages"].append(self._new_message("assistant", "Выберите GPT или Яндекс."))
+            return self._persist(conversation)
+        conversation["model_provider"] = model_provider
         # Этап 4 (ревью #6): kill-кран — самое начало цепочки платной обработки,
         # до проверок токенов/одновременности; лендинг и статика не затронуты.
         # Ревью (раунд 3 #7): отказ пишется ПАРОЙ (user-сообщение + ответ) —
@@ -168,7 +176,7 @@ class ChatService:
 
         if upload and upload.filename:
             try:
-                uploaded_file = await self.file_service.save_upload(upload, session_id=session_id)
+                uploaded_file = await self.file_service.save_upload(upload, session_id=session_id, pdf_page=pdf_page)
             except FileServiceError as exc:
                 if text:
                     conversation["messages"].append(self._new_message("user", text))
@@ -244,6 +252,52 @@ class ChatService:
         else:
             active_file_context = None
 
+        if uploaded_file and uploaded_file.pdf_table and (not text or uploaded_file.pdf_extra_tables):
+            views = self.file_service.pdf_table_views(uploaded_file)
+            for index, view in enumerate(views):
+                first = index == 0
+                preview = raw_preview_context if first else self.file_service.build_preview_context(view)
+                metrics = prefetched_analysis if first else await anyio.to_thread.run_sync(self.analysis_service.analyze, view)
+                number = view.pdf_table.get("number", 1)
+                description = ("Таблица из PDF загружена. Базовые метрики рассчитаны без обращения к ИИ."
+                               if len(views) == 1 else
+                               f"Таблица {number} из PDF (стр. {view.pdf_table['page']}). Базовые метрики рассчитаны без обращения к ИИ.")
+                if first and uploaded_file.pdf_warnings:
+                    description += "\n" + "\n".join(uploaded_file.pdf_warnings)
+                message = self._new_message("assistant", description)
+                if first:
+                    self._attach_uploaded_file(message, view, preview)
+                else:
+                    message["preview"] = self._compact_preview(preview)
+                message["analysis"] = self._compact_analysis(metrics)
+                if preview["numeric_columns"]:
+                    # Большие PDF не заставляют весь чат ждать десятки графиков: для
+                    # остальных таблиц те же графики доступны в полном предпросмотре.
+                    if first:
+                        charts = await anyio.to_thread.run_sync(self.chart_service.generate_default_charts, view)
+                        message["attachments"].extend(self._artifact_chip(chart, "chart") for chart in charts)
+                    else:
+                        message["pdf_charts_on_preview"] = True
+                message["local_pdf_import"] = True
+                conversation["messages"].append(message)
+            if not text:
+                return self._persist(conversation)
+
+        selected_ai = self.ai_service
+        if model_provider == "yandex":
+            selected_ai = YandexAIService(self.settings)
+            reason = None
+            if not selected_ai.enabled:
+                reason = "YandexGPT ещё не подключён на сервере. Выберите GPT или обратитесь к администратору."
+            elif active_file and active_file.kind == "image":
+                reason = "В этой версии YandexGPT обрабатывает текст и таблицы. Для изображения выберите GPT."
+            if reason:
+                message = self._new_message("assistant", reason)
+                if uploaded_file:
+                    self._attach_uploaded_file(message, uploaded_file, raw_preview_context)
+                conversation["messages"].append(message)
+                return self._persist(conversation)
+
         # Этап 4 (ревью GLM #8): входной payload собирается ОДИН раз на ход —
         # эвристика токенов и сам запрос используют один и тот же payload.
         ai_input_payload = self.ai_service.build_ai_input(
@@ -285,7 +339,9 @@ class ChatService:
 
             def _plan_in_thread() -> AIPlan:
                 nonlocal model_called
-                plan = self._plan_and_record(ai_input_payload, visitor_id, session_id)
+                plan = (self._plan_and_record(ai_input_payload, visitor_id, session_id)
+                        if model_provider == "openai"
+                        else self._plan_and_record(ai_input_payload, visitor_id, session_id, selected_ai=selected_ai))
                 # Ревью (раунд 3 #5): флаг устанавливается ВНУТРИ потока сразу
                 # после успешного возврата модели — никакой сбой записи/обработки
                 # ниже не «вернёт» слот: деньги уже потрачены.
@@ -314,6 +370,12 @@ class ChatService:
             except AIServiceRequestError as exc:
                 # Запрос к API ушёл (ревью GLM #1): слот НЕ возвращается, попытка
                 # уже записана в api_usage (result='error') в thread.
+                if model_provider == "yandex":
+                    message = self._new_message("assistant", "YandexGPT не ответил. На GPT не переключал. Повторите запрос или выберите GPT вручную.")
+                    if uploaded_file:
+                        self._attach_uploaded_file(message, uploaded_file, raw_preview_context)
+                    conversation["messages"].append(message)
+                    return self._persist(conversation)
                 logger.warning("OpenAI request failed, switching to local fallback: %s", exc)
                 fallback_message = self._handle_local_prompt(conversation, user_text, active_file)
                 fallback_message["text"] = (
@@ -339,6 +401,7 @@ class ChatService:
             # Модель ответила (model_called уже выставлен в потоке): сбои
             # _apply_actions/_persist не возмещают расход.
             assistant_message = self._new_message("assistant", plan.assistant_message)
+            assistant_message["model_provider_label"] = "Яндекс" if model_provider == "yandex" else "GPT"
             if uploaded_file:
                 self._attach_uploaded_file(assistant_message, uploaded_file, raw_preview_context)
             self._apply_actions(
@@ -349,6 +412,10 @@ class ChatService:
                 preview_context=raw_preview_context,
                 analysis_cache=prefetched_analysis,
             )
+            if active_file and active_file.kind == "table" and prefetched_analysis and not assistant_message.get("analysis"):
+                assistant_message["analysis"] = self._compact_analysis(prefetched_analysis)
+            if assistant_message.get("analysis") and raw_preview_context and not assistant_message.get("preview"):
+                assistant_message["preview"] = self._compact_preview(raw_preview_context)
             conversation["messages"].append(assistant_message)
             if analytics_goals is not None:
                 analytics_goals.append("answer_received")
@@ -376,6 +443,8 @@ class ChatService:
         ai_input_payload: list[dict[str, Any]],
         visitor_id: str,
         session_id: str,
+        *,
+        selected_ai=None,
     ) -> AIPlan:
         """Синхронная часть хода (выполняется в threadpool, ревью #1):
         вызов модели и запись usage/стоимости сразу — success или request-error.
@@ -386,7 +455,7 @@ class ChatService:
         """
         started_at = time.perf_counter()
         try:
-            plan = self.ai_service.plan_response(input_payload=ai_input_payload)
+            plan = (selected_ai or self.ai_service).plan_response(input_payload=ai_input_payload)
         except AIServiceRequestError as exc:
             # Попытка к API состоялась: строка api_usage; месячный стоп-кран
             # считает такие записи. Ревью (раунд 3 #2): usage известен — значит
@@ -403,6 +472,7 @@ class ChatService:
                 duration_ms=int((time.perf_counter() - started_at) * 1000),
                 result="error",
                 error_kind=error_kind,
+                selected_ai=selected_ai,
             )
             raise
         # Фактический usage/стоимость попытки — в api_usage и budget_counters.
@@ -413,6 +483,7 @@ class ChatService:
             output_tokens=getattr(plan, "output_tokens", None),
             duration_ms=int((time.perf_counter() - started_at) * 1000),
             result="ok",
+            selected_ai=selected_ai,
         )
         return plan
 
@@ -426,6 +497,7 @@ class ChatService:
         duration_ms: int,
         result: str,
         error_kind: str | None = None,
+        selected_ai=None,
     ) -> None:
         """Этап 4: строка api_usage + суммарная стоимость в budget_counters.
 
@@ -438,17 +510,23 @@ class ChatService:
             return
         cost_amount: float | None = None
         cost_currency = self.settings.proxyapi_price_currency
-        if input_tokens is not None and output_tokens is not None:
+        if isinstance(selected_ai, YandexAIService):
+            price_in = self.settings.yandex_price_input_per_1k
+            price_out = self.settings.yandex_price_output_per_1k
+            cost_currency = "RUB"
+        else:
+            price_in = self.settings.proxyapi_price_input_per_1k
+            price_out = self.settings.proxyapi_price_output_per_1k
+        if input_tokens is not None and output_tokens is not None and price_in is not None and price_out is not None:
             cost_amount = round(
-                input_tokens / 1000 * self.settings.proxyapi_price_input_per_1k
-                + output_tokens / 1000 * self.settings.proxyapi_price_output_per_1k,
+                input_tokens / 1000 * price_in + output_tokens / 1000 * price_out,
                 6,
             )
         try:
             self.store.record_ai_usage(
                 visitor_id=visitor_id,
                 session_id=session_id,
-                model=self.ai_service.model_name,
+                model=(selected_ai or self.ai_service).model_name,
                 op_type="chat_plan",
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
@@ -536,7 +614,14 @@ class ChatService:
     ) -> dict[str, Any]:
         conversation = self.get_conversation(conversation_id)
         self.ensure_session_owner(conversation, session_id)
-        file_record = next((item for item in conversation.get("files", []) if item["file_id"] == file_id), None)
+        parent_id = file_id.split("__pdf-", 1)[0]
+        file_record = next((item for item in conversation.get("files", []) if item["file_id"] == parent_id), None)
+        view = None
+        if file_record and parent_id != file_id:
+            try:
+                view = self.file_service.get_file_for_session(session_id, file_id)
+            except FileServiceError:
+                file_record = None
         if not file_record:
             conversation["messages"].append(
                 self._new_message("assistant", "Не нашёл этот файл в текущем чате.")
@@ -547,7 +632,8 @@ class ChatService:
         conversation["messages"].append(
             self._new_message(
                 "assistant",
-                f"Сделал активным файл «{file_record['original_name']}». Теперь новые AI-запросы будут применяться к нему.",
+                (f"Выбрана таблица {view.pdf_table['number']} из PDF. Новые запросы будут по ней." if view else
+                 f"Сделал активным файл «{file_record['original_name']}». Теперь новые AI-запросы будут применяться к нему."),
             )
         )
         return self._persist(conversation)
@@ -577,7 +663,7 @@ class ChatService:
             except FileServiceError:
                 active_preview = None
 
-        files = [{**item, "is_active": item["file_id"] == active_file_id} for item in reversed(conversation.get("files", []))]
+        files = [{**item, "is_active": item["file_id"] == (active_file_id or "").split("__pdf-", 1)[0]} for item in reversed(conversation.get("files", []))]
         context = {
             "request": request,
             "page_title": "AI Data Assistant",
@@ -588,6 +674,7 @@ class ChatService:
             "saved_artifacts": self._collect_saved_artifacts(conversation),
             "ai_enabled": self.ai_service.enabled,
             "ai_model": self.ai_service.model_name,
+            "model_provider": conversation.get("model_provider", "openai"),
             "demo_owner": is_demo_owner(visitor_id),
         }
         # Этап 3: бейдж «Осталось запросов: N из 5» в шапке чата.
@@ -662,6 +749,8 @@ class ChatService:
                         analysis_cache,
                         chart_records[:3],
                         preview_cache,
+                        ai_text=assistant_message.get("text") if assistant_message.get("model_provider_label") else None,
+                        ai_label=assistant_message.get("model_provider_label"),
                     )
                     assistant_message["attachments"].append(self._artifact_chip(report, "report"))
                 elif action_type == "save_summary":
@@ -670,7 +759,7 @@ class ChatService:
                     charts = self.file_service.get_output_artifacts(active_file.file_id)["charts"]
                     export_record = self.export_service.generate_markdown_summary(
                         conversation["conversation_id"],
-                        conversation.get("messages", []),
+                        [*conversation.get("messages", []), assistant_message],
                         stored_file=active_file,
                         analysis=analysis_cache,
                         charts=charts[:3],
@@ -984,6 +1073,11 @@ class ChatService:
             return {
                 "kind": "table",
                 "headers": preview["table_headers"][:6],
+                "report_name": preview["file"].original_name + (f" — таблица {preview['pdf_table_number']}" if len(preview.get("pdf_table_choices", [])) > 1 else ""),
+                **({"full_table_url": f"/preview/{preview['file'].file_id}",
+                    "pdf_source_page": preview["pdf_source_page"], "pdf_view_id": preview["file"].file_id,
+                    "pdf_table_number": preview["pdf_table_number"], "pdf_table_total": len(preview["pdf_table_choices"])}
+                    if "pdf_source_page" in preview else {}),
                 "rows": [row[:6] for row in preview["table_rows"][:6]],
                 "meta": [
                     f"{preview['row_count']} строк",

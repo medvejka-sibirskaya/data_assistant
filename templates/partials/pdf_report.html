@@ -1,0 +1,43 @@
+{# Include only with completed analysis. Caller supplies the currently displayed rows. #}
+<div class="pdf-download-controls">
+    <button type="button" class="secondary-btn" data-download-pdf>Скачать PDF</button>
+    <span data-pdf-status role="status" aria-live="polite"></span>
+</div>
+<template data-pdf-report>
+    <article class="download-report" data-file-name="{{ pdf_name }}">
+        <header class="report-heading">
+            <p class="eyebrow">AI Data Assistant</p>
+            <h1>Аналитический отчёт</h1>
+            <p><strong>{{ pdf_name }}</strong> · <span data-report-date></span></p>
+            <p>{{ pdf_description }}</p>
+        </header>
+        {% if pdf_headers and pdf_rows %}
+        <section class="report-section" data-report-data>
+            <h2>Данные</h2>
+            <table>
+                <thead><tr>{% for header in pdf_headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for row in pdf_rows %}<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+            </table>
+        </section>
+        {% endif %}
+        <section class="report-section">
+            <h2>Базовые метрики</h2>
+            <p>{{ pdf_analysis.summary.rows }} строк · {{ pdf_analysis.summary.columns }} колонок · {{ pdf_analysis.summary.missing_cells }} пропусков</p>
+            {% if pdf_analysis.stats %}
+            <table>
+                <thead><tr>{% for key in pdf_analysis.stats[0].keys() %}<th>{{ key|ru_stat_header }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for row in pdf_analysis.stats %}<tr>{% for value in row.values() %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+            </table>
+            {% endif %}
+            {% for item in pdf_analysis.insights %}<p>{{ item }}</p>{% endfor %}
+        </section>
+        <section class="report-section" data-report-charts>
+            <h2>Графики</h2>
+            <p data-report-no-charts>В текущем отчёте нет графиков.</p>
+        </section>
+        <section class="report-section">
+            <h2>Комментарий ИИ{% if pdf_provider %}: {{ pdf_provider }}{% endif %}</h2>
+            <p class="report-ai-text">{{ pdf_ai_text or "Комментарий ИИ для этого отчёта не запрашивался." }}</p>
+        </section>
+    </article>
+</template>

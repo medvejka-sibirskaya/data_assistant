@@ -41,11 +41,12 @@
             enctype="multipart/form-data"
         >
             <label class="dropzone" for="data-file">
-                <input id="data-file" name="data_file" type="file" accept=".csv,.xlsx,.xls,.json,.png,.jpg,.jpeg,.bmp,.gif,.webp" required>
+                <input id="data-file" name="data_file" type="file" accept=".csv,.xlsx,.xls,.json,.docx,.pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp" required>
                 <span class="dropzone-badge">Drag &amp; drop</span>
-                <strong>Выберите CSV, Excel, JSON, DOCX или изображение</strong>
+                <strong>Выберите CSV, Excel, JSON, PDF, DOCX или изображение</strong>
                 <small>Демо: один документ, файл удаляется автоматически не позднее чем через 24 часа.</small>
             </label>
+            <label class="pdf-source-control" data-pdf-source-page hidden>Страница PDF <input name="pdf_page" type="number" min="1" max="1000" value="1" aria-label="Страница PDF"></label>
             <button class="primary-btn" type="submit">Загрузить и открыть preview</button>
         </form>
 

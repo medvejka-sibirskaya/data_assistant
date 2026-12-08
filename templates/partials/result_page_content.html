@@ -10,5 +10,14 @@
         </div>
     </div>
 
+    {% if preview.kind == "table" %}
+        <article class="panel">
+            <div class="card-heading"><h2>Фрагмент данных</h2></div>
+            <div class="table-wrap"><table data-report-display-table>
+                <thead><tr>{% for header in preview.table_headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for row in preview.table_rows %}<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+            </table></div>
+        </article>
+    {% endif %}
     {% include "partials/result_panel.html" %}
 </section>

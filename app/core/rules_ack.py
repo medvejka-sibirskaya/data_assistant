@@ -11,7 +11,7 @@ from app.core.session_service import session_secret
 
 RULES_COOKIE_NAME = "rules_ack"
 RULES_ACK_TTL_SECONDS = 24 * 3600
-RULES_ACK_VERSION = "inline-v2"
+RULES_ACK_VERSION = "inline-v3"
 
 
 def _sign(ts: str, secret: str) -> str:

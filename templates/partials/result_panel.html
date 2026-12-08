@@ -1,4 +1,4 @@
-<section id="result-panel" class="result-stack">
+<section id="result-panel" class="result-stack" data-pdf-report-scope>
     {% if error_message %}
         <div class="alert alert-error">{{ error_message }}</div>
     {% endif %}
@@ -86,7 +86,7 @@
                 <div class="chart-grid">
                     {% for chart in artifacts.charts %}
                         <figure class="chart-card">
-                            <img src="{{ chart.storage_url }}" alt="{{ chart.name }}">
+                            <img src="{{ chart.storage_url }}" alt="{{ chart.name }}" data-report-chart>
                             <figcaption>
                                 <span>{{ chart.name }}</span>
                                 <a href="{{ chart.download_url }}">Скачать</a>
@@ -104,6 +104,11 @@
                 <h2>Отчёты и файлы</h2>
                 <p>Готовые результаты для выгрузки пользователю.</p>
             </div>
+            {% if analysis and preview %}
+                {% with pdf_name=preview.file.original_name, pdf_description="Текущий аналитический срез. В отчёт включён показанный фрагмент таблицы.", pdf_headers=preview.table_headers, pdf_rows=preview.table_rows, pdf_analysis=analysis, pdf_ai_text=none %}
+                    {% include "partials/pdf_report.html" %}
+                {% endwith %}
+            {% endif %}
             <div class="download-stack">
                 {% if artifacts.reports %}
                     {% for report in artifacts.reports %}

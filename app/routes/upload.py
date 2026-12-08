@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, File, Request, UploadFile, status
+from fastapi import APIRouter, File, Form, Request, UploadFile, status
 from fastapi.responses import RedirectResponse
 
 from app.core.config import get_settings
@@ -17,7 +17,7 @@ from app.core.rules_ack import rules_ack_ok
 from app.core.session_service import require_session
 from app.core.store import get_store
 from app.core.view_format import make_templates
-from app.routes.pages import render_page, rules_refusal_page
+from app.routes.pages import pdf_preview_analysis, render_page, rules_refusal_page
 from app.services.analytics_service import record_event
 from app.services.file_service import (
     EmptyFileError,
@@ -70,7 +70,7 @@ def _discard_upload(stored_file) -> None:
 
 
 @router.post("/upload")
-async def upload_file(request: Request, data_file: UploadFile = File(...)):
+async def upload_file(request: Request, data_file: UploadFile = File(...), pdf_page: str = Form(default="")):
     # 27.11 (решение владельца): без серверно подтверждённых правил обработка
     # не выполняется — отказ с открытым модалом, ДО резерва квоты и записи файла.
     if not rules_ack_ok(request):
@@ -89,7 +89,7 @@ async def upload_file(request: Request, data_file: UploadFile = File(...)):
                 "Сервис временно не принимает файлы. Попробуйте позже.",
                 status.HTTP_400_BAD_REQUEST,
             )
-        stored_file = await file_service.save_upload(data_file, session_id=session_id)
+        stored_file = await file_service.save_upload(data_file, session_id=session_id, pdf_page=pdf_page)
         preview_context = file_service.build_preview_context(stored_file)
         artifacts = file_service.get_output_artifacts(stored_file.file_id)
     except (UnsupportedFileError, FileTooLargeError, EmptyFileError, FileReadError) as exc:
@@ -134,6 +134,9 @@ async def upload_file(request: Request, data_file: UploadFile = File(...)):
     if request.headers.get("HX-Request") != "true":
         return RedirectResponse(url=f"/preview/{stored_file.file_id}", status_code=status.HTTP_303_SEE_OTHER)
 
+    analysis = None
+    if stored_file.extension == ".pdf":
+        analysis, artifacts = await pdf_preview_analysis(stored_file)
     response = templates.TemplateResponse(
         "partials/preview_content.html",
         {
@@ -141,7 +144,7 @@ async def upload_file(request: Request, data_file: UploadFile = File(...)):
             "page_title": f"Preview | {stored_file.original_name}",
             "preview": preview_context,
             "artifacts": artifacts,
-            "analysis": None,
+            "analysis": analysis,
             "error_message": None,
             "success_message": "Файл загружен. Preview подготовлен без перезагрузки страницы.",
         },

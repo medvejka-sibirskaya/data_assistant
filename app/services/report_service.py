@@ -27,6 +27,9 @@ class ReportService:
         charts: list[dict[str, Any]],
         preview_context: dict[str, Any],
         generated_at: str | None = None,
+        *,
+        ai_text: str | None = None,
+        ai_label: str | None = None,
     ) -> dict[str, str]:
         """generated_at (этап 6, ревью С1): фиксированная метка в СОДЕРЖИМОЕ
         отчёта для воспроизводимых сборок (build_examples); None — как раньше,
@@ -128,6 +131,12 @@ class ReportService:
             document.add_paragraph(
                 f"Изображение {preview_context['image_width']}×{preview_context['image_height']} ({preview_context['image_mode']})"
             )
+
+        if ai_text:
+            document.add_heading("Комментарий модели" + (f": {ai_label}" if ai_label else ""), level=1)
+            for paragraph in ai_text.splitlines():
+                if paragraph.strip():
+                    document.add_paragraph(paragraph)
 
         if charts:
             document.add_heading("Графики", level=1)

@@ -1048,6 +1048,13 @@ button,
     align-content: start;
 }
 
+.example-card,
+.example-detail > .panel,
+.example-detail-grid > .panel {
+    min-width: 0;
+    padding: clamp(1rem, 3vw, 1.5rem);
+}
+
 .example-task {
     margin: 0;
     font-size: 0.9rem;
@@ -1097,9 +1104,6 @@ button,
 
 /* Панели блока KPI: единый внутренний отступ (иначе заглушки прилипают к
    скруглению панели — правка по осмотру владельца). */
-.example-detail-grid .panel {
-    padding: 1rem;
-}
 
 .panel > .kpi-strip {
     padding: 0;
